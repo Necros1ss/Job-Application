@@ -33,11 +33,9 @@ const TopBar = ({ userName, userEmail }) => {
           </Link>
           
           <nav className="hidden md:flex items-center gap-6 mt-1 text-sm tracking-wide">
-            {/* Bây giờ currentRole sẽ luôn là 'candidates' hoặc 'recruiters' */}
             <Link to={`/${currentRole}/job`} className={navLinkStyle(`/${currentRole}/job`)}>Find Jobs</Link>
             <Link to={`/${currentRole}/applications`} className={navLinkStyle(`/${currentRole}/applications`)}>Applications</Link>
             <Link to={`/${currentRole}/messages`} className={navLinkStyle(`/${currentRole}/messages`)}>Messages</Link>
-            <Link to={`/${currentRole}/saved`} className={navLinkStyle(`/${currentRole}/saved`)}>Saved</Link>
           </nav>
         </div>
 
