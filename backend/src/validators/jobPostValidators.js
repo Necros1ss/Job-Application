@@ -63,7 +63,20 @@ export const createJobSchema = z.object({
 });
 
 export const updateJobSchema = z.object({
-  body: jobBodySchema.partial(),
+  body: jobBodySchema.partial().extend({
+    deadline: z.union([z.null(), futureDateSchema]).optional(),
+    status: z.enum(["active", "hidden"]).optional(),
+  }),
+  query: z.object({}).passthrough(),
+  params: z.object({
+    id: z.coerce.number().int().positive(),
+  }),
+});
+
+export const updateJobStatusSchema = z.object({
+  body: z.object({
+    status: z.enum(["active", "hidden"]),
+  }),
   query: z.object({}).passthrough(),
   params: z.object({
     id: z.coerce.number().int().positive(),

@@ -7,6 +7,15 @@ import { sendEmail } from "../utils/mailer.js";
 
 const ACCESS_TOKEN_EXPIRES_IN = "15m";
 const REFRESH_TOKEN_EXPIRES_IN = "30d";
+const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+const hashToken = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
+
+const createHttpError = (status, message) => {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+};
 
 const createAccessToken = (user) =>
   jwt.sign(
@@ -17,10 +26,12 @@ const createAccessToken = (user) =>
 
 const createRefreshToken = (user) =>
   jwt.sign(
-    { id: user.id, role: user.role },
+    { id: user.id, role: user.role, jti: crypto.randomUUID() },
     process.env.JWT_REFRESH_SECRET,
     { expiresIn: REFRESH_TOKEN_EXPIRES_IN }
   );
+
+const getRefreshExpiry = () => new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
 
 const mapUser = (row) => ({
   id: row.id,
@@ -59,7 +70,7 @@ export const authService = {
     try {
       await client.query("BEGIN");
       
-      const existingUser = await authRepository.findUserByLoginName(normalizedEmail);
+      const existingUser = await authRepository.findUserByLoginName(normalizedEmail, client);
       if (existingUser) {
         throw new Error("Email is already in use");
       }
@@ -71,22 +82,21 @@ export const authService = {
         await authRepository.createCandidateProfile(client, newUser.id, displayName, normalizedEmail);
       } else if (role === "recruiter") {
         await authRepository.createRecruiterProfile(client, newUser.id, displayName, normalizedEmail);
-      } else if (role === "hr_manager") {
-        await authRepository.createHrManagerProfile(client, newUser.id, displayName, normalizedEmail);
-      } else if (role === "interviewer") {
-        await authRepository.createInterviewerProfile(client, newUser.id, displayName, normalizedEmail);
       }
+
+      const user = { id: newUser.id, role, name: displayName, email: normalizedEmail };
+      const refreshToken = createRefreshToken(user);
+      await authRepository.createRefreshToken(newUser.id, hashToken(refreshToken), getRefreshExpiry(), client);
 
       await client.query("COMMIT");
       
-      const user = { id: newUser.id, role, name: displayName, email: normalizedEmail };
       return {
         accessToken: createAccessToken(user),
-        refreshToken: createRefreshToken(user),
+        refreshToken,
         user,
       };
     } catch (error) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -106,31 +116,90 @@ export const authService = {
     if (row.is_locked) throw new Error("Account is locked");
 
     const user = mapUser(row);
+    const refreshToken = createRefreshToken(user);
+    await authRepository.createRefreshToken(user.id, hashToken(refreshToken), getRefreshExpiry());
+
     return {
       accessToken: createAccessToken(user),
-      refreshToken: createRefreshToken(user),
+      refreshToken,
       user,
     };
   },
 
   refresh: async (refreshToken) => {
-    if (!refreshToken) throw new Error("Session expired");
+    if (!refreshToken) throw createHttpError(401, "Session expired");
 
+    let payload;
     try {
-      const payload = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-      const profile = await authRepository.findUserById(payload.id);
+      payload = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    } catch {
+      throw createHttpError(401, "Session expired");
+    }
 
-      if (!profile) throw new Error("Session expired");
+    const tokenHash = hashToken(refreshToken);
+    const client = await pool.connect();
+    let committed = false;
+    try {
+      await client.query("BEGIN");
+
+      const stored = await authRepository.findRefreshTokenForUpdate(tokenHash, client);
+      if (
+        !stored ||
+        stored.revoked_at ||
+        new Date(stored.expires_at) <= new Date() ||
+        Number(stored.user_id) !== Number(payload.id)
+      ) {
+        throw createHttpError(401, "Session expired");
+      }
+
+      const profile = await authRepository.findUserById(payload.id, client);
+      if (!profile) {
+        await authRepository.revokeRefreshTokenById(stored.id, client);
+        await client.query("COMMIT");
+        committed = true;
+        throw createHttpError(401, "Session expired");
+      }
+
+      if (profile.is_deleted) {
+        await authRepository.revokeRefreshTokenById(stored.id, client);
+        await client.query("COMMIT");
+        committed = true;
+        throw createHttpError(403, "Account has been removed");
+      }
+
+      if (profile.is_locked) {
+        await authRepository.revokeRefreshTokenById(stored.id, client);
+        await client.query("COMMIT");
+        committed = true;
+        throw createHttpError(403, "Account is locked");
+      }
 
       const user = mapUser(profile);
+      const newRefreshToken = createRefreshToken(user);
+      await authRepository.revokeRefreshTokenById(stored.id, client);
+      await authRepository.createRefreshToken(user.id, hashToken(newRefreshToken), getRefreshExpiry(), client);
+
+      await client.query("COMMIT");
+      committed = true;
+
       return {
         accessToken: createAccessToken(user),
-        refreshToken: createRefreshToken(user),
+        refreshToken: newRefreshToken,
         user,
       };
-    } catch {
-      throw new Error("Session expired");
+    } catch (error) {
+      if (!committed) {
+        await client.query("ROLLBACK").catch(() => {});
+      }
+      throw error;
+    } finally {
+      client.release();
     }
+  },
+
+  logout: async (refreshToken) => {
+    if (!refreshToken) return;
+    await authRepository.revokeRefreshTokenByHash(hashToken(refreshToken));
   },
 
   forgotPassword: async (email) => {
@@ -144,9 +213,10 @@ export const authService = {
     const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
 
-    await authRepository.createPasswordResetToken(user.id, token, expiresAt);
+    await authRepository.createPasswordResetToken(user.id, hashToken(token), expiresAt);
 
-    const clientUrl = process.env.CLIENT_URL || process.env.CLIENT_ORIGIN || "http://localhost:5173";
+    const rawClientUrl = process.env.CLIENT_URL || process.env.CLIENT_ORIGIN || "http://localhost:5173";
+    const clientUrl = rawClientUrl.split(",").map((s) => s.trim()).find(Boolean) || "http://localhost:5173";
     const resetLink = `${clientUrl.replace(/\/$/, "")}/reset-password?token=${token}`;
 
     await sendEmail(
@@ -166,18 +236,19 @@ export const authService = {
     try {
       await client.query("BEGIN");
       
-      const resetToken = await authRepository.findValidResetToken(token);
+      const resetToken = await authRepository.findValidResetToken(hashToken(token), client);
       if (!resetToken) {
         throw new Error("Invalid or expired reset token");
       }
 
       const passwordHash = await bcrypt.hash(newPassword, 10);
-      await authRepository.updatePassword(resetToken.user_id, passwordHash);
+      await authRepository.updatePassword(resetToken.user_id, passwordHash, client);
       await authRepository.markTokenAsUsed(resetToken.id, client);
+      await authRepository.revokeAllRefreshTokensForUser(resetToken.user_id, client);
 
       await client.query("COMMIT");
     } catch (error) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -185,13 +256,26 @@ export const authService = {
   },
 
   changePassword: async (userId, currentPassword, newPassword) => {
-    const row = await authRepository.findUserById(userId);
-    if (!row) throw new Error("User not found");
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
 
-    const isCurrentPasswordValid = await bcrypt.compare(currentPassword, row.password_hash);
-    if (!isCurrentPasswordValid) throw new Error("Current password is incorrect");
+      const row = await authRepository.findUserById(userId, client);
+      if (!row) throw new Error("User not found");
 
-    const passwordHash = await bcrypt.hash(newPassword, 10);
-    await authRepository.updatePassword(userId, passwordHash);
+      const isCurrentPasswordValid = await bcrypt.compare(currentPassword, row.password_hash);
+      if (!isCurrentPasswordValid) throw new Error("Current password is incorrect");
+
+      const passwordHash = await bcrypt.hash(newPassword, 10);
+      await authRepository.updatePassword(userId, passwordHash, client);
+      await authRepository.revokeAllRefreshTokensForUser(userId, client);
+
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 };

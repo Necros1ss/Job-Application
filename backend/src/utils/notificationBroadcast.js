@@ -1,5 +1,7 @@
 const clientsByUserId = new Map();
 
+export const MAX_CONNECTIONS_PER_USER = 5;
+
 const toUserKey = (userId) => String(userId);
 
 const writeSseEvent = (res, eventType, payload) => {
@@ -10,8 +12,12 @@ const writeSseEvent = (res, eventType, payload) => {
 export const addNotificationClient = (userId, res) => {
   const userKey = toUserKey(userId);
   const clients = clientsByUserId.get(userKey) || new Set();
+  if (clients.size >= MAX_CONNECTIONS_PER_USER) {
+    return false;
+  }
   clients.add(res);
   clientsByUserId.set(userKey, clients);
+  return true;
 };
 
 export const removeNotificationClient = (userId, res) => {

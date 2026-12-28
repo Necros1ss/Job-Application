@@ -24,8 +24,14 @@ export const requireAuth = async (req, res, next) => {
 
   const token = authHeader.slice(7);
 
+  let payload;
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    payload = jwt.verify(token, process.env.JWT_SECRET);
+  } catch {
+    return res.status(401).json(errorResponse("Invalid or expired token"));
+  }
+
+  try {
     const user = await getUserById(payload.id);
 
     if (!user) {
@@ -49,8 +55,8 @@ export const requireAuth = async (req, res, next) => {
     };
 
     return next();
-  } catch {
-    return res.status(401).json(errorResponse("Invalid or expired token"));
+  } catch (error) {
+    return next(error);
   }
 };
 
@@ -77,32 +83,3 @@ export const requireRecruiter = requireRole(USER_ROLES.RECRUITER);
 export const requireCandidate = requireRole(USER_ROLES.CANDIDATE);
 export const requireHrManager = requireRole(USER_ROLES.HR_MANAGER);
 export const requireInterviewer = requireRole(USER_ROLES.INTERVIEWER);
-
-export const requireJobPostOwnerOrHrManager = async (req, res, next) => {
-  if (!req.user) {
-    return res.status(401).json(errorResponse("Unauthorized"));
-  }
-
-  if (req.user.role === USER_ROLES.HR_MANAGER) {
-    return next();
-  }
-
-  if (req.user.role === USER_ROLES.RECRUITER) {
-    const jobId = req.params.id || req.body.jobPostId || req.body.job_post_id;
-    if (jobId) {
-      try {
-        const result = await pool.query(
-          `SELECT recruiter_id FROM job_posts WHERE id = $1 LIMIT 1`,
-          [Number(jobId)]
-        );
-        if (result.rows.length > 0 && Number(result.rows[0].recruiter_id) === req.user.id) {
-          return next();
-        }
-      } catch {
-        return res.status(500).json({ message: "Failed to verify job ownership" });
-      }
-    }
-  }
-
-  return res.status(403).json(errorResponse("Forbidden"));
-};

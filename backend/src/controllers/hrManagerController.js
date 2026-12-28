@@ -8,13 +8,13 @@ export const getDashboard = asyncHandler(async (req, res) => {
 
 export const getJobs = asyncHandler(async (req, res) => {
   const options = {
-    page: parseInt(req.query.page) || 1,
-    limit: parseInt(req.query.limit) || 10,
+    page: Math.max(parseInt(req.query.page, 10) || 1, 1),
+    limit: Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100),
     search: req.query.search,
     status: req.query.status
   };
   const result = await hrManagerService.getJobs(options).catch(error => {
-    if (error.message.includes("Invalid")) error.status = 400;
+    if (!error.status && error.message.includes("Invalid")) error.status = 400;
     throw error;
   });
   return res.json(result);
@@ -30,8 +30,8 @@ export const approveJob = asyncHandler(async (req, res) => {
 
 export const getRecruiters = asyncHandler(async (req, res) => {
   const options = {
-    page: parseInt(req.query.page) || 1,
-    limit: parseInt(req.query.limit) || 10
+    page: Math.max(parseInt(req.query.page, 10) || 1, 1),
+    limit: Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100)
   };
   const result = await hrManagerService.getRecruiters(options);
   return res.json(result);

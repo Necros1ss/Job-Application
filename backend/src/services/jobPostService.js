@@ -4,7 +4,10 @@ const EMPLOYMENT_TYPES = new Set(["full-time", "part-time", "contract", "interns
 const EXPERIENCE_LEVELS = new Set(["0-1 years", "1-3 years", "3-5 years", "5+ years"]);
 
 const buildJobPostWhere = ({ search, location, employmentType, experience, salaryMin, salaryMax }) => {
-  const clauses = ["COALESCE(jp.status::text, 'active') = 'active'"];
+  const clauses = [
+    "jp.status = 'active'",
+    "(jp.deadline IS NULL OR jp.deadline >= CURRENT_DATE)",
+  ];
   const params = [];
   const salaryNumberSql = "COALESCE(NULLIF(replace(substring(COALESCE(jp.salary, '') from '[0-9][0-9,]*'), ',', ''), '')::numeric, 0)";
 
@@ -12,7 +15,7 @@ const buildJobPostWhere = ({ search, location, employmentType, experience, salar
     params.push(search);
     const index = params.length;
     clauses.push(
-      `(to_tsvector('english', COALESCE(jp.title, '') || ' ' || COALESCE(jp.description, '')) @@ plainto_tsquery('english', $${index})
+      `(to_tsvector('english', jp.title || ' ' || COALESCE(jp.description, '')) @@ plainto_tsquery('english', $${index})
         OR COALESCE(r.company_name, '') ILIKE '%' || $${index} || '%')`
     );
   }
@@ -67,8 +70,20 @@ const mapRow = (row) => ({
   email: row.email || "",
   address: row.address || "",
   industry: row.industry || "",
+  status: row.status || "active",
   applicantCount: Number(row.applicant_count || 0),
 });
+
+const parseOptionalSalaryNumber = (raw, label) => {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) {
+    const error = new Error(`${label} must be a non-negative number`);
+    error.status = 400;
+    throw error;
+  }
+  return num;
+};
 
 export const jobPostService = {
   getJobPosts: async (query) => {
@@ -81,8 +96,8 @@ export const jobPostService = {
       location: (query.location || "").toString().trim(),
       employmentType: (query.employment_type || "").toString().trim().toLowerCase(),
       experience: (query.experience || "").toString().trim(),
-      salaryMin: query.salary_min ? Number(query.salary_min) : null,
-      salaryMax: query.salary_max ? Number(query.salary_max) : null,
+      salaryMin: parseOptionalSalaryNumber(query.salary_min, "salary_min"),
+      salaryMax: parseOptionalSalaryNumber(query.salary_max, "salary_max"),
     };
 
     const { whereSql, params } = buildJobPostWhere(filters);
@@ -121,7 +136,13 @@ export const jobPostService = {
   update: async (id, recruiterId, data) => {
     const updated = await jobPostRepository.update(id, recruiterId, data);
     if (!updated) throw new Error("Job post not found or permission denied");
-    return true;
+    return updated;
+  },
+
+  updateStatus: async (id, recruiterId, status) => {
+    const updated = await jobPostRepository.updateStatus(id, recruiterId, status);
+    if (!updated) throw new Error("Job post not found or permission denied");
+    return updated;
   },
 
   delete: async (id, recruiterId) => {

@@ -41,11 +41,24 @@ export const update = asyncHandler(async (req, res) => {
     error.status = 403;
     throw error;
   }
-  await jobPostService.update(req.params.id, req.user.id, req.validated.body).catch(error => {
+  const updated = await jobPostService.update(req.params.id, req.user.id, req.validated.body).catch(error => {
     if (error.message.includes("not found")) error.status = 404;
     throw error;
   });
-  return res.json({ id: req.params.id, ...req.validated.body });
+  return res.json(updated);
+});
+
+export const updateStatus = asyncHandler(async (req, res) => {
+  if (req.user.role !== "recruiter") {
+    const error = new Error("Only recruiter accounts can update job status");
+    error.status = 403;
+    throw error;
+  }
+  const updated = await jobPostService.updateStatus(req.params.id, req.user.id, req.validated.body.status).catch(error => {
+    if (error.message.includes("not found")) error.status = 404;
+    throw error;
+  });
+  return res.json(updated);
 });
 
 export const remove = asyncHandler(async (req, res) => {

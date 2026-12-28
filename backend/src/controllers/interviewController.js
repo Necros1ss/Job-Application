@@ -28,8 +28,11 @@ export const scheduleInterview = asyncHandler(async (req, res) => {
     error.status = 403;
     throw error;
   }
-  const result = await interviewService.scheduleInterview(req.user.id, req.body).catch(error => {
-    error.status = error.message.includes("not found") ? 404 : 400;
+  const payload = req.validated?.body || req.body;
+  const result = await interviewService.scheduleInterview(req.user.id, payload).catch(error => {
+    if (!error.status) {
+      error.status = error.message.includes("not found") ? 404 : 400;
+    }
     throw error;
   });
   return res.status(201).json(result);
@@ -41,8 +44,11 @@ export const updateInterview = asyncHandler(async (req, res) => {
     error.status = 403;
     throw error;
   }
-  const result = await interviewService.updateInterview(Number(req.params.id), req.user.id, req.body).catch(error => {
-    error.status = error.message.includes("not found") ? 404 : 400;
+  const payload = req.validated?.body || req.body;
+  const result = await interviewService.updateInterview(Number(req.params.id), req.user.id, payload).catch(error => {
+    if (!error.status) {
+      error.status = error.message.includes("not found") ? 404 : 400;
+    }
     throw error;
   });
   return res.json(result);
@@ -88,8 +94,11 @@ export const submitEvaluation = asyncHandler(async (req, res) => {
     error.status = 403;
     throw error;
   }
-  const result = await interviewService.submitEvaluation(Number(req.params.id), req.user.id, req.body).catch(error => {
-    error.status = error.message.includes("not found") ? 404 : 400;
+  const payload = req.validated?.body || req.body;
+  const result = await interviewService.submitEvaluation(Number(req.params.id), req.user.id, payload).catch(error => {
+    if (!error.status) {
+      error.status = error.message.includes("not found") ? 404 : 400;
+    }
     throw error;
   });
   return res.status(201).json(result);

@@ -42,22 +42,44 @@ export const messageRepository = {
     return result.rows[0];
   },
 
-  checkCandidateExists: async (id) => {
-    const result = await pool.query("SELECT id FROM candidates WHERE id = $1", [id]);
+  checkCandidateExists: async (id, client = pool) => {
+    const result = await client.query("SELECT id FROM candidates WHERE id = $1", [id]);
     return result.rows.length > 0;
   },
 
-  checkJobPermission: async (jobId, recruiterId) => {
-    const result = await pool.query("SELECT id FROM job_posts WHERE id = $1 AND recruiter_id = $2", [jobId, recruiterId]);
+  checkJobPermission: async (jobId, recruiterId, client = pool) => {
+    const result = await client.query("SELECT id FROM job_posts WHERE id = $1 AND recruiter_id = $2", [jobId, recruiterId]);
     return result.rows.length > 0;
   },
 
-  checkApplicationPermission: async (applicationId, candidateId, recruiterId) => {
-    const result = await pool.query(
+  checkCandidateAppliedToJob: async (candidateId, jobPostId, recruiterId, client = pool) => {
+    const result = await client.query(
+      `SELECT a.id FROM applications a
+       INNER JOIN job_posts jp ON jp.id = a.job_post_id
+       WHERE a.candidate_id = $1 AND a.job_post_id = $2 AND jp.recruiter_id = $3
+       LIMIT 1`,
+      [candidateId, jobPostId, recruiterId]
+    );
+    return result.rows.length > 0;
+  },
+
+  checkApplicationPermission: async (applicationId, candidateId, recruiterId, client = pool) => {
+    const result = await client.query(
       `SELECT a.id FROM applications a
        INNER JOIN job_posts jp ON jp.id = a.job_post_id
        WHERE a.id = $1 AND a.candidate_id = $2 AND jp.recruiter_id = $3`,
       [applicationId, candidateId, recruiterId]
+    );
+    return result.rows.length > 0;
+  },
+
+  checkRecruiterCanContactCandidate: async (candidateId, recruiterId, client = pool) => {
+    const result = await client.query(
+      `SELECT a.id FROM applications a
+       INNER JOIN job_posts jp ON jp.id = a.job_post_id
+       WHERE a.candidate_id = $1 AND jp.recruiter_id = $2
+       LIMIT 1`,
+      [candidateId, recruiterId]
     );
     return result.rows.length > 0;
   },

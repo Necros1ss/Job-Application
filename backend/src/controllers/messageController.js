@@ -8,8 +8,8 @@ export const getInbox = asyncHandler(async (req, res) => {
     throw error;
   }
 
-  const limit = Math.min(Number(req.query.limit) || 10, 50);
-  const offset = Number(req.query.offset) || 0;
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 
   const messages = await messageService.getInbox(req.user.id, limit, offset);
   return res.json(messages);
@@ -47,7 +47,8 @@ export const sendMessage = asyncHandler(async (req, res) => {
     throw error;
   }
 
-  const message = await messageService.sendMessage(req.user.id, req.body).catch(error => {
+  const payload = req.validated?.body || req.body;
+  const message = await messageService.sendMessage(req.user.id, payload).catch(error => {
     error.status = error.message.includes("not found") ? 404 : 
                    error.message.includes("permission") ? 403 : 400;
     throw error;

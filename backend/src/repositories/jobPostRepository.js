@@ -58,7 +58,7 @@ export const jobPostRepository = {
           r.company_name, r.phone, r.website, r.address, r.industry, r.email
        FROM job_posts jp
        LEFT JOIN recruiters r ON r.id = jp.recruiter_id
-       WHERE jp.id = $1`,
+       WHERE jp.id = $1 AND jp.status = 'active'`,
        [id]
     );
     return result.rows[0] || null;
@@ -85,25 +85,45 @@ export const jobPostRepository = {
   },
 
   update: async (id, recruiterId, data) => {
-    const { 
-      title, description, location, salary, 
-      experience, employment_type, deadline, responsibilities, requirements 
+    const {
+      title, description, location, salary,
+      experience, employment_type, deadline, responsibilities, requirements, status
     } = data;
+    const clearDeadline = deadline === null;
 
     const result = await pool.query(
       `UPDATE job_posts
-       SET title = $1, description = $2, location = $3, salary = $4,
-           experience = $5, employment_type = $6, deadline = $7,
-           responsibilities = $8, requirements = $9
-       WHERE id = $10 AND recruiter_id = $11
-       RETURNING id`,
+       SET title = COALESCE($1, title),
+           description = COALESCE($2, description),
+           location = COALESCE($3, location),
+           salary = COALESCE($4, salary),
+           experience = COALESCE($5, experience),
+           employment_type = COALESCE($6, employment_type),
+           deadline = CASE WHEN $13::boolean THEN NULL ELSE COALESCE($7, deadline) END,
+           responsibilities = COALESCE($8, responsibilities),
+           requirements = COALESCE($9, requirements),
+           status = COALESCE($10::job_post_status, status)
+       WHERE id = $11 AND recruiter_id = $12 AND status <> 'deleted'
+       RETURNING *`,
       [
-        title, description, location, salary,
-        experience, employment_type, deadline, responsibilities, requirements,
-        id, recruiterId
+        title ?? null, description ?? null, location ?? null, salary ?? null,
+        experience ?? null, employment_type ?? null, clearDeadline ? null : (deadline ?? null),
+        responsibilities ?? null, requirements ?? null, status ?? null,
+        id, recruiterId, clearDeadline
       ]
     );
-    return result.rowCount > 0;
+    return result.rows[0] || null;
+  },
+
+  updateStatus: async (id, recruiterId, status) => {
+    const result = await pool.query(
+      `UPDATE job_posts
+       SET status = $1::job_post_status
+       WHERE id = $2 AND recruiter_id = $3 AND status <> 'deleted'
+       RETURNING id, status`,
+      [status, id, recruiterId]
+    );
+    return result.rows[0] || null;
   },
 
   delete: async (id, recruiterId) => {

@@ -44,17 +44,23 @@ export const messageService = {
     try {
       await client.query("BEGIN");
       
-      const exists = await messageRepository.checkCandidateExists(candidateId);
+      const exists = await messageRepository.checkCandidateExists(candidateId, client);
       if (!exists) throw new Error("Candidate not found");
 
       if (jobPostId) {
-        const allowed = await messageRepository.checkJobPermission(jobPostId, recruiterId);
+        const allowed = await messageRepository.checkJobPermission(jobPostId, recruiterId, client);
         if (!allowed) throw new Error("You don't have permission to send messages about this job");
       }
 
       if (applicationId) {
-        const allowed = await messageRepository.checkApplicationPermission(applicationId, candidateId, recruiterId);
+        const allowed = await messageRepository.checkApplicationPermission(applicationId, candidateId, recruiterId, client);
         if (!allowed) throw new Error("You don't have permission to send messages about this application");
+      } else if (jobPostId) {
+        const allowed = await messageRepository.checkCandidateAppliedToJob(candidateId, jobPostId, recruiterId, client);
+        if (!allowed) throw new Error("You don't have permission to message this candidate for this job");
+      } else {
+        const allowed = await messageRepository.checkRecruiterCanContactCandidate(candidateId, recruiterId, client);
+        if (!allowed) throw new Error("You don't have permission to message this candidate");
       }
 
       const result = await messageRepository.create(client, {
@@ -73,7 +79,8 @@ export const messageService = {
           "message_sent",
           "Message sent",
           subject.trim(),
-          { messageId: result.id }
+          { messageId: result.id },
+          client
         );
       }
 
@@ -97,7 +104,7 @@ export const messageService = {
         createdAt: result.created_at,
       };
     } catch (error) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw error;
     } finally {
       client.release();

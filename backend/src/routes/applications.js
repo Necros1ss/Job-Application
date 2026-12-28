@@ -29,6 +29,7 @@ import {
   addNoteSchema,
   createApplicationSchema,
   rejectApplicationSchema,
+  updateRatingSchema,
   updateStatusSchema,
 } from "../validators/applicationValidators.js";
 
@@ -63,7 +64,7 @@ router.post("/:id/decline-offer", requireAuth, authorize("candidate"), declineOf
 
 // SHARED/ACTION ROUTES
 router.patch("/:id/status", requireAuth, authorize("recruiter"), validate(updateStatusSchema), updateStatus);
-router.patch("/:id/rating", requireAuth, authorize("recruiter"), updateRating);
+router.patch("/:id/rating", requireAuth, authorize("recruiter"), validate(updateRatingSchema), updateRating);
 
 router.post("/:id/notes", requireAuth, authorize("recruiter"), validate(addNoteSchema), addNote);
 router.patch("/:id/notes/:noteId", requireAuth, authorize("recruiter"), updateNote);

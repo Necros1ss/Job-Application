@@ -4,6 +4,9 @@ import { authorize, requireAuth } from "../middlewares/auth.js";
 
 const router = express.Router();
 
+const serverErrorBody = (message, error) =>
+  process.env.NODE_ENV === "production" ? { message } : { message, detail: error.message };
+
 const EMPLOYEE_STATUSES = new Set(["active", "inactive"]);
 const ATTENDANCE_STATUSES = new Set(["present", "remote", "late", "absent"]);
 const LEAVE_STATUSES = new Set(["approved", "rejected"]);
@@ -116,7 +119,7 @@ router.get("/accepted-applications", requireAuth, authorize("recruiter"), async 
       companyName: row.company_name,
     })));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load accepted applications", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to load accepted applications", error));
   }
 });
 
@@ -152,7 +155,7 @@ router.get("/recruiter", requireAuth, authorize("recruiter"), async (req, res) =
 
     return res.json(result.rows.map(mapEmployeeRow));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load employees", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to load employees", error));
   }
 });
 
@@ -189,7 +192,7 @@ router.get("/me", requireAuth, authorize("candidate"), async (req, res) => {
 
     return res.json(result.rows[0] ? mapEmployeeRow(result.rows[0]) : null);
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load employee profile", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to load employee profile", error));
   }
 });
 
@@ -302,11 +305,11 @@ router.post("/convert", requireAuth, authorize("recruiter"), async (req, res) =>
     await client.query("COMMIT");
     return res.status(201).json(mapEmployeeRow(result.rows[0]));
   } catch (error) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     if (error.code === "23505") {
       return res.status(409).json({ message: "This candidate is already converted or employee code is already used" });
     }
-    return res.status(500).json({ message: "Failed to convert candidate", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to convert candidate", error));
   } finally {
     client.release();
   }
@@ -318,7 +321,7 @@ router.patch("/:id", requireAuth, authorize("recruiter"), async (req, res) => {
   }
 
   const employeeId = Number(req.params.id);
-  const department = typeof req.body.department === "string" ? req.body.department.trim() : "";
+  const department = typeof req.body.department === "string" ? req.body.department.trim() : null;
   const status = typeof req.body.status === "string" ? req.body.status.trim() : "";
 
   if (!Number.isInteger(employeeId) || employeeId <= 0) {
@@ -332,7 +335,7 @@ router.patch("/:id", requireAuth, authorize("recruiter"), async (req, res) => {
   try {
     const result = await pool.query(
       `UPDATE employees
-       SET department = $1,
+       SET department = COALESCE($1, department),
            status = $2,
            updated_at = now()
        WHERE id = $3
@@ -361,7 +364,7 @@ router.patch("/:id", requireAuth, authorize("recruiter"), async (req, res) => {
 
     return res.json(mapEmployeeRow(result.rows[0]));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to update employee", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to update employee", error));
   }
 });
 
@@ -392,7 +395,7 @@ router.get("/attendance", requireAuth, authorize("recruiter", "candidate"), asyn
 
     return res.json(result.rows.map(mapAttendanceRow));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load attendance", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to load attendance", error));
   }
 });
 
@@ -410,6 +413,19 @@ router.post("/attendance", requireAuth, authorize("recruiter"), async (req, res)
 
   if (!Number.isInteger(employeeId) || employeeId <= 0 || !workDate) {
     return res.status(400).json({ message: "employeeId and workDate are required" });
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(workDate))) {
+    return res.status(400).json({ message: "workDate must use YYYY-MM-DD format" });
+  }
+
+  const timePattern = /^\d{2}:\d{2}(:\d{2})?$/;
+  if ((checkIn && !timePattern.test(String(checkIn))) || (checkOut && !timePattern.test(String(checkOut)))) {
+    return res.status(400).json({ message: "checkIn and checkOut must use HH:MM format" });
+  }
+
+  if (checkIn && checkOut && String(checkOut) < String(checkIn)) {
+    return res.status(400).json({ message: "checkOut must be on or after checkIn" });
   }
 
   if (!ATTENDANCE_STATUSES.has(status)) {
@@ -446,7 +462,7 @@ router.post("/attendance", requireAuth, authorize("recruiter"), async (req, res)
 
     return res.status(201).json(mapAttendanceRow(result.rows[0]));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to record attendance", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to record attendance", error));
   }
 });
 
@@ -481,7 +497,7 @@ router.get("/leave-requests", requireAuth, authorize("recruiter", "candidate"), 
 
     return res.json(result.rows.map(mapLeaveRow));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load leave requests", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to load leave requests", error));
   }
 });
 
@@ -497,6 +513,15 @@ router.post("/leave-requests", requireAuth, authorize("candidate"), async (req, 
 
   if (!startDate || !endDate) {
     return res.status(400).json({ message: "startDate and endDate are required" });
+  }
+
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  if (!datePattern.test(String(startDate)) || !datePattern.test(String(endDate))) {
+    return res.status(400).json({ message: "startDate and endDate must use YYYY-MM-DD format" });
+  }
+
+  if (String(endDate) < String(startDate)) {
+    return res.status(400).json({ message: "endDate must be on or after startDate" });
   }
 
   try {
@@ -525,7 +550,7 @@ router.post("/leave-requests", requireAuth, authorize("candidate"), async (req, 
     const fullLeave = await selectLeaveById(result.rows[0].id);
     return res.status(201).json(mapLeaveRow(fullLeave));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to submit leave request", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to submit leave request", error));
   }
 });
 
@@ -556,6 +581,7 @@ router.patch("/leave-requests/:id", requireAuth, authorize("recruiter"), async (
        WHERE lr.id = $3
          AND lr.employee_id = e.id
          AND e.recruiter_id = $2
+         AND lr.status = 'pending'
        RETURNING lr.id,
                  lr.employee_id,
                  lr.leave_type,
@@ -578,7 +604,7 @@ router.patch("/leave-requests/:id", requireAuth, authorize("recruiter"), async (
 
     return res.json(mapLeaveRow(result.rows[0]));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to review leave request", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to review leave request", error));
   }
 });
 

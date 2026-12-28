@@ -30,6 +30,12 @@ export const hrManagerService = {
     }
 
     if (status) {
+      const allowedStatuses = new Set(["active", "hidden", "deleted"]);
+      if (!allowedStatuses.has(String(status))) {
+        const error = new Error("Invalid job status filter");
+        error.status = 400;
+        throw error;
+      }
       whereClauses.push(`jp.status = $${paramIndex}`);
       params.push(status);
       paramIndex += 1;

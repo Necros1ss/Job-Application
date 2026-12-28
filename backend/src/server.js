@@ -1,14 +1,12 @@
 import express from "express";
 import cors from "cors";
-import morgan from "morgan";
 import dotenv from "dotenv";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import path from "path";
 import { fileURLToPath } from "url";
-import { testDbConnection } from "./config/db.js";
+import { pool, testDbConnection } from "./config/db.js";
 import { logger } from "./utils/logger.js";
-import { setupSwagger } from "./utils/swagger.js";
 
 import authRoutes from "./routes/auth.js";
 import adminRoutes from "./routes/admin.js";
@@ -48,15 +46,28 @@ const generalLimiter = rateLimit({
   },
 });
 
+const isProd = process.env.NODE_ENV === "production";
+
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: process.env.NODE_ENV === "production" ? 10 : 1000,
+  max: isProd ? 10 : 1000,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     message: "Too many authentication attempts, please try again later",
   },
-  skip: () => process.env.NODE_ENV !== "production",
+  skip: (req) => !isProd || req.path === "/refresh",
+});
+
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isProd ? 60 : 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many token refresh attempts, please try again later",
+  },
+  skip: () => !isProd,
 });
 
 const uploadLimiter = rateLimit({
@@ -82,7 +93,7 @@ app.use(
   cors({
     credentials: true,
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.has(origin) || localhostPattern.test(origin)) {
+      if (!origin || allowedOrigins.has(origin) || (!isProd && localhostPattern.test(origin))) {
         callback(null, true);
         return;
       }
@@ -93,10 +104,6 @@ app.use(
 );
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
-app.use(morgan("dev"));
-
-// Setup Swagger UI
-setupSwagger(app);
 
 // Apply general API rate limiter only in production to avoid blocking local development
 if (process.env.NODE_ENV === "production") {
@@ -105,13 +112,25 @@ if (process.env.NODE_ENV === "production") {
   logger.info("[Server] Rate limiter disabled for non-production environment");
 }
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true });
+app.get("/", (_req, res) => {
+  res.json({ message: "Job Application API is running!" });
+});
+
+app.get("/api/health", async (_req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    return res.json({ ok: true });
+  } catch (error) {
+    logger.error(`[Health] Database check failed: ${error.message}`);
+    return res.status(503).json({ ok: false, message: "Database unavailable" });
+  }
 });
 
 app.use("/api/admin", adminRoutes);
 app.use("/api/hr-manager", hrManagerRoutes);
+app.use("/api/auth/refresh", refreshLimiter);
 app.use("/api/auth", authLimiter, authRoutes);
+app.use("/api/users/me/avatar", uploadLimiter);
 app.use("/api/users", userRoutes);
 app.use("/api/applications/apply", uploadLimiter);
 app.use("/api/applications", applicationRoutes);
@@ -148,8 +167,15 @@ app.use((err, _req, res, _next) => {
 
   // Standardized error response
   const status = err.status || 500;
+  if (isProd && status >= 500) {
+    return res.status(status).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+
   const message = err.message || "Internal server error";
-  const detail = process.env.NODE_ENV === "production" ? (status === 500 ? "An unexpected error occurred" : undefined) : (err.detail || err.stack);
+  const detail = isProd ? undefined : (err.detail || err.stack);
 
   return res.status(status).json({
     success: false,
@@ -174,20 +200,53 @@ const startServer = async () => {
   await testDbConnection();
 
   if (process.env.AUTO_MIGRATE === "true" || process.env.NODE_ENV === "production") {
+    const { execFileSync } = await import("child_process");
+    const migrateScript = path.resolve(__dirname, "../scripts/migrate.js");
+    logger.info("Running automatic database migrations...");
     try {
-      const { execSync } = await import("child_process");
-      logger.info("Running automatic database migrations and seed...");
-      execSync("node scripts/migrate.js", { stdio: "inherit" });
-      execSync("node scripts/seed-sample-jobs.js", { stdio: "inherit" });
-      logger.info("Automatic database migrations and seed completed.");
+      execFileSync(process.execPath, [migrateScript], { stdio: "inherit" });
     } catch (migrateErr) {
-      logger.warn(`Migration/Seed step encountered an error: ${migrateErr.message}`);
+      logger.error(`Database migration failed: ${migrateErr.message}`);
+      throw migrateErr;
     }
+    logger.info("Automatic database migrations completed.");
   }
 
-  app.listen(port, () => {
+  const server = app.listen(port, () => {
     logger.info(`API server running on http://localhost:${port}`);
   });
+
+  let isShuttingDown = false;
+  const shutdown = (signal) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    logger.info(`Received ${signal}, shutting down gracefully...`);
+
+    const forceExitTimer = setTimeout(() => {
+      logger.error("Forced shutdown after timeout");
+      process.exit(1);
+    }, 10000);
+    forceExitTimer.unref();
+
+    server.close(async (closeErr) => {
+      try {
+        await pool.end();
+        clearTimeout(forceExitTimer);
+        if (closeErr) {
+          logger.error(`HTTP server close error: ${closeErr.message}`);
+          process.exit(1);
+        }
+        process.exit(0);
+      } catch (poolErr) {
+        clearTimeout(forceExitTimer);
+        logger.error(`Database pool close error: ${poolErr.message}`);
+        process.exit(1);
+      }
+    });
+  };
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 };
 
 export { app };
@@ -200,7 +259,3 @@ if (isMain && process.env.NODE_ENV !== "test") {
     process.exit(1);
   });
 }
-
-app.get("/", (_req, res) => {
-  res.json({ message: "Job Application API is running!" });
-});

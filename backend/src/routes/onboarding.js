@@ -4,6 +4,9 @@ import { requireAuth, authorize } from "../middlewares/auth.js";
 
 const router = express.Router();
 
+const serverErrorBody = (message, error) =>
+  process.env.NODE_ENV === "production" ? { message } : { message, detail: error.message };
+
 const VALID_STATUSES = new Set(["pending", "in_progress", "completed"]);
 
 const mapTaskRow = (row) => ({
@@ -111,7 +114,7 @@ router.get("/recruiter", requireAuth, async (req, res) => {
 
     return res.json(result.rows.map(mapTaskRow));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load onboarding tasks", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to load onboarding tasks", error));
   }
 });
 
@@ -152,7 +155,7 @@ router.get("/candidate", requireAuth, async (req, res) => {
 
     return res.json(result.rows.map(mapTaskRow));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load onboarding tasks", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to load onboarding tasks", error));
   }
 });
 
@@ -190,7 +193,7 @@ router.get("/accepted-applications", requireAuth, async (req, res) => {
       onboardingTaskCount: Number(row.onboarding_task_count || 0),
     })));
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load accepted applications", detail: error.message });
+    return res.status(500).json(serverErrorBody("Failed to load accepted applications", error));
   }
 });
 
@@ -260,8 +263,8 @@ router.post("/tasks", requireAuth, authorize("recruiter"), async (req, res) => {
 
     return res.status(201).json(mapTaskRow(fullTask));
   } catch (error) {
-    await client.query("ROLLBACK");
-    return res.status(500).json({ message: "Failed to create onboarding task", detail: error.message });
+    await client.query("ROLLBACK").catch(() => {});
+    return res.status(500).json(serverErrorBody("Failed to create onboarding task", error));
   } finally {
     client.release();
   }
@@ -325,8 +328,8 @@ router.patch("/tasks/:id/status", requireAuth, authorize("recruiter", "candidate
 
     return res.json(mapTaskRow(fullTask));
   } catch (error) {
-    await client.query("ROLLBACK");
-    return res.status(500).json({ message: "Failed to update onboarding task", detail: error.message });
+    await client.query("ROLLBACK").catch(() => {});
+    return res.status(500).json(serverErrorBody("Failed to update onboarding task", error));
   } finally {
     client.release();
   }
@@ -377,8 +380,8 @@ router.delete("/tasks/:id", requireAuth, authorize("recruiter"), async (req, res
 
     return res.status(204).send();
   } catch (error) {
-    await client.query("ROLLBACK");
-    return res.status(500).json({ message: "Failed to delete onboarding task", detail: error.message });
+    await client.query("ROLLBACK").catch(() => {});
+    return res.status(500).json(serverErrorBody("Failed to delete onboarding task", error));
   } finally {
     client.release();
   }

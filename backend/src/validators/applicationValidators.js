@@ -16,7 +16,17 @@ export const createApplicationSchema = z.object({
 
 export const updateStatusSchema = z.object({
   body: z.object({
-    status: z.enum(["applied", "reviewed", "scheduled_interview", "accepted", "rejected"]),
+    status: z.enum(["applied", "reviewed", "scheduled_interview", "offer", "accepted", "declined", "rejected"]),
+  }),
+  query: z.object({}).passthrough(),
+  params: z.object({
+    id: z.coerce.number().int().positive(),
+  }),
+});
+
+export const updateRatingSchema = z.object({
+  body: z.object({
+    rating: z.coerce.number().int().min(1, "Rating must be between 1 and 5").max(5, "Rating must be between 1 and 5"),
   }),
   query: z.object({}).passthrough(),
   params: z.object({
@@ -26,7 +36,7 @@ export const updateStatusSchema = z.object({
 
 export const rejectApplicationSchema = z.object({
   body: z.object({
-    reason: z.string().trim().min(10, "Reason must be at least 10 characters").max(1000),
+    reason: z.string().trim().min(3, "Reason must be at least 3 characters").max(1000),
     emailBody: z.string().trim().min(20, "Email body must be at least 20 characters").max(3000),
   }),
   query: z.object({}).passthrough(),

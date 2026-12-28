@@ -12,10 +12,14 @@ export const userRepository = {
           r.phone AS recruiter_phone, r.address AS recruiter_address, r.website AS recruiter_website,
           r.linkedin AS recruiter_linkedin, r.industry AS recruiter_industry,
           r.company_size AS recruiter_company_size, r.tax_code AS recruiter_tax_code,
-          r.description AS recruiter_description, r.logo_file_name, r.logo_mime_type
+          r.description AS recruiter_description, r.logo_file_name, r.logo_mime_type,
+          hm.name AS hr_manager_name, hm.email AS hr_manager_email, hm.phone AS hr_manager_phone,
+          i.name AS interviewer_name, i.email AS interviewer_email, i.phone AS interviewer_phone
        FROM users u
        LEFT JOIN candidates c ON c.id = u.id
        LEFT JOIN recruiters r ON r.id = u.id
+       LEFT JOIN hr_managers hm ON hm.id = u.id
+       LEFT JOIN interviewers i ON i.id = u.id
        WHERE u.id = $1`,
       [id]
     );
@@ -68,7 +72,8 @@ export const userRepository = {
         [fileData.filename, fileData.mimetype, fileData.size, id]
       );
       return result.rows[0];
-    } else {
+    }
+    if (role === "candidate") {
       const result = await pool.query(
         `UPDATE candidates SET avatar_file_name = $1, avatar_mime_type = $2, avatar_file_size_bytes = $3
          WHERE id = $4 RETURNING *`,
@@ -76,6 +81,9 @@ export const userRepository = {
       );
       return result.rows[0];
     }
+    const error = new Error("Avatar upload is only supported for candidate and recruiter accounts");
+    error.status = 403;
+    throw error;
   },
 
   updateNotificationPreferences: async (id, preferences) => {

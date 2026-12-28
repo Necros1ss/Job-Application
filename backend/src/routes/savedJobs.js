@@ -1,8 +1,12 @@
 import express from "express";
 import { requireAuth, authorize } from "../middlewares/auth.js";
 import { pool } from "../config/db.js";
+import { logger } from "../utils/logger.js";
 
 const router = express.Router();
+
+const serverErrorBody = (message, error) =>
+  process.env.NODE_ENV === "production" ? { message } : { message, detail: error.message };
 
 const mapSavedJob = (row) => ({
   id: row.id,
@@ -72,7 +76,7 @@ router.post("/", requireAuth, authorize("candidate"), async (req, res) => {
         if (error.code === "23505") {
             return res.status(409).json({ message: "This job is already saved" });
         }
-        return res.status(500).json({ message: "Internal server error", detail: error.message });
+        return res.status(500).json(serverErrorBody("Internal server error", error));
     }
 });
 
@@ -97,17 +101,20 @@ router.get("/", requireAuth, authorize("candidate"), async (req, res) => {
         );
         return res.json(result.rows.map(mapSavedJob));
     } catch (error) {
-        console.error("Error fetching saved jobs:", error);
+        logger.error(`[SavedJobs] Error fetching saved jobs: ${error.message}`);
         return res.status(500).json({ error: "Internal server error" });
     }
 });
 
 router.delete("/:id", requireAuth, authorize("candidate"), async (req, res) => {
     if (req.user.role !== "candidate") {
-        return res.status(403).json({ message: "Only candidate accounts can delete applications" });
+        return res.status(403).json({ message: "Only candidate accounts can delete saved jobs" });
     }
 
-    const { id } = req.params;
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ message: "Invalid saved job id" });
+    }
     const client = await pool.connect();
 
     try{
@@ -119,7 +126,7 @@ router.delete("/:id", requireAuth, authorize("candidate"), async (req, res) => {
         );
 
         if (result.rowCount === 0) {
-            await client.query("ROLLBACK");
+            await client.query("ROLLBACK").catch(() => {});
             return res.status(404).json({ message: "Saved job not found" });
         }
 
@@ -128,8 +135,8 @@ router.delete("/:id", requireAuth, authorize("candidate"), async (req, res) => {
         return res.status(204).send();
     }
     catch(error) {
-        await client.query("ROLLBACK");
-        return res.status(500).json({ message: "Failed to delete saved job", detail: error.message });
+        await client.query("ROLLBACK").catch(() => {});
+        return res.status(500).json(serverErrorBody("Failed to delete saved job", error));
     }
     finally{
         client.release();

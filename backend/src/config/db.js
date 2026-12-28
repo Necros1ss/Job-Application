@@ -2,6 +2,7 @@ import pg from "pg";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
+import { logger } from "../utils/logger.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,7 +23,7 @@ export const pool = new Pool({
 });
 
 pool.on("error", (err) => {
-  console.error("[DB] Unexpected error on idle client:", err.message);
+  logger.error({ err: err.message }, "[DB] Unexpected error on idle client");
 });
 
 export const testDbConnection = async () => {

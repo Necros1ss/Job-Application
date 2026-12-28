@@ -79,7 +79,7 @@ export const hrManagerRepository = {
        SET status = $1,
            moderated_by = $2,
            moderated_at = now()
-       WHERE id = $3
+       WHERE id = $3 AND status <> 'deleted'
        RETURNING id, status, moderated_by, moderated_at`,
       [status, moderatorId, jobId]
     );

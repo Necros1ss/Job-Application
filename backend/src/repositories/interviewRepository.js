@@ -51,8 +51,8 @@ export const interviewRepository = {
     return result.rows;
   },
 
-  findById: async (id, recruiterId) => {
-    const result = await pool.query(
+  findById: async (id, recruiterId, client = pool) => {
+    const result = await client.query(
       `SELECT i.*, a.id AS application_id, a.candidate_id, c.name AS candidate_name, c.email AS candidate_email,
               jp.id AS job_post_id, jp.title AS job_title
        FROM interviews i
@@ -75,23 +75,58 @@ export const interviewRepository = {
     return result.rows[0];
   },
 
-  update: async (id, recruiterId, data) => {
+  update: async (id, recruiterId, data, client = pool) => {
     const { interviewer_name, interviewer_id, interview_datetime, mode, meet_link, location, notes } = data;
-    const result = await pool.query(
-      `UPDATE interviews SET interviewer_name = $1, interviewer_id = $2, interview_datetime = $3, mode = $4, meet_link = $5, location = $6, notes = $7
-       WHERE id = $8 AND recruiter_id = $9 RETURNING *`,
-      [interviewer_name, interviewer_id, interview_datetime, mode, meet_link, location, notes, id, recruiterId]
+    const result = await client.query(
+      `UPDATE interviews
+       SET interviewer_name = COALESCE($1, interviewer_name),
+           interviewer_id = COALESCE($2, interviewer_id),
+           interview_datetime = COALESCE($3, interview_datetime),
+           mode = COALESCE($4, mode),
+           meet_link = COALESCE($5, meet_link),
+           location = COALESCE($6, location),
+           notes = COALESCE($7, notes)
+       WHERE id = $8 AND recruiter_id = $9
+       RETURNING *`,
+      [
+        interviewer_name ?? null,
+        interviewer_id ?? null,
+        interview_datetime ?? null,
+        mode ?? null,
+        meet_link ?? null,
+        location ?? null,
+        notes ?? null,
+        id,
+        recruiterId,
+      ]
     );
     return result.rows[0] || null;
   },
 
-  delete: async (id, recruiterId) => {
-    const result = await pool.query("DELETE FROM interviews WHERE id = $1 AND recruiter_id = $2 RETURNING *", [id, recruiterId]);
+  hasTimeConflict: async ({ interviewerId, candidateId, interviewDateTime, excludeInterviewId = null }, client = pool) => {
+    const result = await client.query(
+      `SELECT i.id
+       FROM interviews i
+       INNER JOIN applications a ON a.id = i.application_id
+       WHERE ($4::bigint IS NULL OR i.id <> $4)
+         AND ABS(EXTRACT(EPOCH FROM (i.interview_datetime - $1::timestamptz))) < 1800
+         AND (
+           a.candidate_id = $2
+           OR ($3::bigint IS NOT NULL AND i.interviewer_id = $3)
+         )
+       LIMIT 1`,
+      [interviewDateTime, candidateId, interviewerId || null, excludeInterviewId]
+    );
+    return result.rows.length > 0;
+  },
+
+  delete: async (id, recruiterId, client = pool) => {
+    const result = await client.query("DELETE FROM interviews WHERE id = $1 AND recruiter_id = $2 RETURNING *", [id, recruiterId]);
     return result.rows[0] || null;
   },
 
-  countInterviewsByApplication: async (applicationId) => {
-    const result = await pool.query("SELECT COUNT(*)::int AS count FROM interviews WHERE application_id = $1", [applicationId]);
+  countInterviewsByApplication: async (applicationId, client = pool) => {
+    const result = await client.query("SELECT COUNT(*)::int AS count FROM interviews WHERE application_id = $1", [applicationId]);
     return result.rows[0]?.count || 0;
   },
 
@@ -125,8 +160,30 @@ export const interviewRepository = {
     return result.rows;
   },
 
-  checkInterviewerExists: async (id) => {
-    const result = await pool.query("SELECT name FROM interviewers WHERE id = $1", [id]);
+  checkInterviewerExists: async (id, client = pool) => {
+    const result = await client.query("SELECT name FROM interviewers WHERE id = $1", [id]);
+    return result.rows[0] || null;
+  },
+
+  isAssignedInterviewer: async (interviewId, interviewerId, client = pool) => {
+    const result = await client.query(
+      `SELECT i.id, i.application_id
+       FROM interviews i
+       LEFT JOIN interviewers current_interviewer ON current_interviewer.id = $2
+       WHERE i.id = $1
+         AND (
+           i.interviewer_id = $2
+           OR (
+             i.interviewer_id IS NULL
+             AND (
+               LOWER(i.interviewer_name) = LOWER(current_interviewer.name)
+               OR LOWER(i.interviewer_name) = LOWER(current_interviewer.email)
+             )
+           )
+         )
+       LIMIT 1`,
+      [interviewId, interviewerId]
+    );
     return result.rows[0] || null;
   },
 
@@ -135,8 +192,18 @@ export const interviewRepository = {
       SELECT i.id FROM interviews i
       INNER JOIN applications a ON a.id = i.application_id
       INNER JOIN job_posts jp ON jp.id = a.job_post_id
+      LEFT JOIN interviewers current_interviewer ON current_interviewer.id = $3
       WHERE i.id = $1 AND (
-        ($2 = 'interviewer' AND i.interviewer_id = $3)
+        ($2 = 'interviewer' AND (
+          i.interviewer_id = $3
+          OR (
+            i.interviewer_id IS NULL
+            AND (
+              LOWER(i.interviewer_name) = LOWER(current_interviewer.name)
+              OR LOWER(i.interviewer_name) = LOWER(current_interviewer.email)
+            )
+          )
+        ))
         OR ($2 = 'recruiter' AND jp.recruiter_id = $3)
         OR ($2 IN ('hr_manager', 'admin'))
       )

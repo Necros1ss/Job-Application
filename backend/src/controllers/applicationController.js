@@ -9,8 +9,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CV_UPLOAD_DIR = path.resolve(__dirname, "../../uploads/cv");
 
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 const setNotFoundStatus = (error) => {
-  if (error.message === "Application not found" || error.message.includes("not found")) {
+  if (!error.status && (error.message === "Application not found" || error.message.includes("not found"))) {
     error.status = 404;
   }
   throw error;
@@ -23,8 +25,8 @@ export const listForCandidate = asyncHandler(async (req, res) => {
 
 export const listForRecruiter = asyncHandler(async (req, res) => {
   const options = {
-    page: parseInt(req.query.page) || 1,
-    limit: parseInt(req.query.limit) || 10,
+    page: Math.max(parseInt(req.query.page, 10) || 1, 1),
+    limit: Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100),
     jobPostId: req.query.jobPostId,
     sortBy: req.query.sortBy || "applied_at",
     sortOrder: req.query.sortOrder || "desc",
@@ -39,7 +41,16 @@ export const getActivity = asyncHandler(async (req, res) => {
 });
 
 export const getAnalytics = asyncHandler(async (req, res) => {
-  const analytics = await applicationService.getRecruiterAnalytics(req.user.id);
+  const startDate = typeof req.query.startDate === "string" && req.query.startDate.trim() ? req.query.startDate.trim() : undefined;
+  const endDate = typeof req.query.endDate === "string" && req.query.endDate.trim() ? req.query.endDate.trim() : undefined;
+
+  if ((startDate && !DATE_ONLY_PATTERN.test(startDate)) || (endDate && !DATE_ONLY_PATTERN.test(endDate))) {
+    const error = new Error("startDate and endDate must use YYYY-MM-DD format");
+    error.status = 400;
+    throw error;
+  }
+
+  const analytics = await applicationService.getRecruiterAnalytics(req.user.id, { startDate, endDate });
   return res.json(successResponse(analytics));
 });
 
@@ -63,13 +74,13 @@ export const apply = asyncHandler(async (req, res) => {
 
 export const update = asyncHandler(async (req, res) => {
   const application = await applicationService
-    .update(req.params.id, req.user.id, req.body)
+    .update(req.params.id, req.user, req.body)
     .catch(setNotFoundStatus);
   return res.json(successResponse(application, "Application updated successfully"));
 });
 
 export const remove = asyncHandler(async (req, res) => {
-  await applicationService.remove(req.params.id, req.user.id).catch(setNotFoundStatus);
+  await applicationService.remove(req.params.id, req.user).catch(setNotFoundStatus);
   return res.status(204).send();
 });
 
@@ -82,7 +93,7 @@ export const updateStatus = asyncHandler(async (req, res) => {
 });
 
 export const updateRating = asyncHandler(async (req, res) => {
-  const { rating } = req.body;
+  const { rating } = req.validated?.body || req.body;
   const application = await applicationService
     .updateRating(req.params.id, rating, req.user.id)
     .catch(setNotFoundStatus);
@@ -91,7 +102,9 @@ export const updateRating = asyncHandler(async (req, res) => {
 
 export const addNote = asyncHandler(async (req, res) => {
   const { note: noteText } = req.validated?.body || req.body;
-  const note = await applicationService.addNote(req.params.id, req.user.id, noteText);
+  const note = await applicationService
+    .addNote(req.params.id, req.user.id, noteText)
+    .catch(setNotFoundStatus);
   return res.status(201).json(successResponse(note, "Note added successfully"));
 });
 
@@ -119,7 +132,7 @@ export const reject = asyncHandler(async (req, res) => {
 
 export const offer = asyncHandler(async (req, res) => {
   const application = await applicationService
-    .offer(req.params.id, req.user.id)
+    .offer(req.params.id, req.user.id, req.body || {})
     .catch(setNotFoundStatus);
   return res.json(successResponse(application, "Offer sent successfully"));
 });

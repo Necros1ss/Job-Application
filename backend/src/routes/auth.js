@@ -1,10 +1,9 @@
 import express from "express";
-import bcrypt from "bcryptjs";
-import { pool } from "../config/db.js";
 import { requireAuth, authorize } from "../middlewares/auth.js";
 import { validate } from "../middlewares/validate.js";
 import { forgotPassword, login, logout, refresh, resetPassword, signup, changePassword } from "../controllers/authController.js";
 import {
+  changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
   resetPasswordSchema,
@@ -22,6 +21,6 @@ router.post("/reset-password", validate(resetPasswordSchema), resetPassword);
 
 const anyAuthenticatedRole = authorize("admin", "hr_manager", "recruiter", "interviewer", "candidate");
 
-router.post("/change-password", requireAuth, anyAuthenticatedRole, changePassword);
+router.post("/change-password", requireAuth, anyAuthenticatedRole, validate(changePasswordSchema), changePassword);
 
 export default router;
