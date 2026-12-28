@@ -2,11 +2,8 @@ FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Chỉ copy mỗi package.json (không copy package-lock.json để tránh lỗi xung đột/lệch file lock)
-COPY package.json ./
-
-# Cài đặt trực tiếp từ package.json
-RUN npm install --omit=dev
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
 FROM node:22-alpine AS production
 
@@ -20,7 +17,6 @@ COPY package.json ./
 COPY src ./src
 COPY migrations ./migrations
 COPY scripts ./scripts
-COPY sql ./sql
 
 RUN mkdir -p uploads/cv uploads/profile && chown -R appuser:appgroup /app
 

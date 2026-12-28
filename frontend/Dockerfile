@@ -7,7 +7,6 @@ ENV VITE_API_URL=$VITE_API_URL
 
 COPY package*.json ./
 RUN npm ci
-RUN npm install --no-save @rollup/rollup-linux-x64-musl@4.17.2
 
 COPY . .
 RUN npm run build

@@ -17,7 +17,7 @@
     "build:frontend": "vite build --config frontend/vite.config.js",
     "preview:frontend": "vite preview --config frontend/vite.config.js",
     "start:backend": "node backend/src/server.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm test --prefix backend",
     "install:all": "npm install",
     "db:up": "docker compose -f docker-compose.yml up -d db",
     "db:down": "docker compose -f docker-compose.yml down",
@@ -29,8 +29,6 @@
     "smoke:backend": "node -e \"const http=require('http');http.get('http://localhost:5000/api/health',(r)=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>{console.log('Status:',r.statusCode);console.log('Body:',d);process.exit(r.statusCode===200?0:1)})}).on('error',e=>{console.error('Backend not reachable:',e.message);process.exit(1)})\""
   },
   "devDependencies": {
-    "@types/react": "^18.2.66",
-    "@types/react-dom": "^18.2.22",
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.19",
     "concurrently": "^9.2.1",
