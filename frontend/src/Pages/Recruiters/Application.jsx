@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import ApplicationDetail from './ApplicationDetail';
 import { applicationsApi, jobPostsApi } from '../../lib/api/index';
 import { SkeletonRow } from "../../Components/Skeleton";
@@ -11,9 +12,14 @@ const PIPELINE_STAGES = [
   { id: "applied", label: "Applied", stage: "CV SCREENING", badge: "bg-slate-100 text-slate-700", dot: "bg-slate-500" },
   { id: "reviewed", label: "Reviewed", stage: "UNDER REVIEW", badge: "bg-blue-100 text-blue-700", dot: "bg-blue-500" },
   { id: "scheduled_interview", label: "Interview", stage: "INTERVIEW", badge: "bg-amber-100 text-amber-700", dot: "bg-amber-500" },
-  { id: "accepted", label: "Offer", stage: "OFFER", badge: "bg-emerald-100 text-emerald-700", dot: "bg-emerald-500" },
+  { id: "offer", label: "Offer", stage: "OFFER SENT", badge: "bg-cyan-100 text-cyan-700", dot: "bg-cyan-500" },
+  { id: "accepted", label: "Accepted", stage: "ACCEPTED", badge: "bg-emerald-100 text-emerald-700", dot: "bg-emerald-500" },
+  { id: "declined", label: "Declined", stage: "DECLINED", badge: "bg-zinc-100 text-zinc-700", dot: "bg-zinc-500" },
   { id: "rejected", label: "Rejected", stage: "REJECTED", badge: "bg-red-100 text-red-700", dot: "bg-red-500" },
 ];
+
+const CANDIDATE_ONLY_STATUSES = new Set(["accepted", "declined"]);
+const TERMINAL_STATUSES = new Set(["accepted", "declined", "rejected"]);
 
 const stageMetaByStatus = PIPELINE_STAGES.reduce((acc, stage) => {
   acc[stage.id] = stage;
@@ -73,6 +79,8 @@ const toDisplayRow = (row) => {
 };
 
 const Application = () => {
+  const [searchParams] = useSearchParams();
+  const initialJobPostId = searchParams.get("jobPostId") || "all";
   // State quản lý việc chuyển đổi giữa màn hình Danh sách và màn hình Chi tiết
   const [selectedApplication, setSelectedApplication] = useState(null);
   const [applications, setApplications] = useState([]);
@@ -80,12 +88,20 @@ const Application = () => {
   const [totalApplications, setTotalApplications] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [jobOptions, setJobOptions] = useState([]);
-  const [selectedJobId, setSelectedJobId] = useState('all');
+  const [selectedJobId, setSelectedJobId] = useState(initialJobPostId);
   const [sortBy, setSortBy] = useState('applied_at');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState("list");
   const [updatingApplicationId, setUpdatingApplicationId] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const paramJobId = searchParams.get("jobPostId");
+    if (paramJobId) {
+      setSelectedJobId(paramJobId);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     let isMounted = true;
@@ -144,7 +160,7 @@ const Application = () => {
     return () => {
       isMounted = false;
     };
-  }, [currentPage, selectedJobId, sortBy]);
+  }, [currentPage, selectedJobId, sortBy, reloadKey]);
 
   const filteredApplications = useMemo(() => {
     return [...applications].sort((a, b) => {
@@ -181,7 +197,8 @@ const Application = () => {
   }, [displayApplications]);
 
   const updateApplicationStatus = async (applicationId, status) => {
-    if (status === "scheduled_interview" || status === "accepted" || status === "rejected") {
+    if (CANDIDATE_ONLY_STATUSES.has(status)) return;
+    if (status === "scheduled_interview" || status === "offer" || status === "rejected") {
       const app = displayApplications.find((item) => item.id === applicationId);
       if (app) {
         setSelectedApplication(app);
@@ -212,7 +229,7 @@ const Application = () => {
     const pendingReview = filteredApplications.filter((item) => item.status === 'applied').length;
     const initialScreening = pendingReview;
     const interviewStage = filteredApplications.filter((item) => item.status === 'reviewed' || item.status === 'scheduled_interview').length;
-    const offersOut = filteredApplications.filter((item) => item.status === 'accepted').length;
+    const offersOut = filteredApplications.filter((item) => item.status === 'offer').length;
 
     return {
       pendingReview,
@@ -226,7 +243,13 @@ const Application = () => {
   if (selectedApplication) {
     return (
       <div className="flex-1">
-        <ApplicationDetail candidate={selectedApplication} onBack={() => setSelectedApplication(null)} />
+        <ApplicationDetail
+          candidate={selectedApplication}
+          onBack={() => {
+            setSelectedApplication(null);
+            setReloadKey((prev) => prev + 1);
+          }}
+        />
       </div>
     );
   }
@@ -327,7 +350,7 @@ const Application = () => {
               />
             </div>
           ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7 gap-4">
             {PIPELINE_STAGES.map((stage) => (
               <div key={stage.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm min-h-[360px]">
                 <div className="px-4 py-4 border-b border-gray-100 flex items-center justify-between">
@@ -367,12 +390,18 @@ const Application = () => {
                         </span>
                         <select
                           value={app.status}
-                          disabled={updatingApplicationId === app.id}
+                          disabled={updatingApplicationId === app.id || TERMINAL_STATUSES.has(app.status)}
                           onChange={(event) => updateApplicationStatus(app.id, event.target.value)}
-                          className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-700"
+                          className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-700 disabled:bg-gray-100 disabled:text-gray-400"
                         >
                           {PIPELINE_STAGES.map((option) => (
-                            <option key={option.id} value={option.id}>{option.label}</option>
+                            <option
+                              key={option.id}
+                              value={option.id}
+                              disabled={CANDIDATE_ONLY_STATUSES.has(option.id)}
+                            >
+                              {option.label}
+                            </option>
                           ))}
                         </select>
                       </div>
@@ -492,12 +521,17 @@ const Application = () => {
                       </button>
                       <select
                         value={app.status}
-                        disabled={updatingApplicationId === app.id}
+                        disabled={updatingApplicationId === app.id || TERMINAL_STATUSES.has(app.status)}
                         onChange={(event) => updateApplicationStatus(app.id, event.target.value)}
                         className="px-3 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-sm transition-colors outline-none disabled:bg-gray-300"
                       >
                         {PIPELINE_STAGES.map((option) => (
-                          <option key={option.id} value={option.id} className="text-gray-800 bg-white">
+                          <option
+                            key={option.id}
+                            value={option.id}
+                            disabled={CANDIDATE_ONLY_STATUSES.has(option.id)}
+                            className="text-gray-800 bg-white"
+                          >
                             {option.label}
                           </option>
                         ))}

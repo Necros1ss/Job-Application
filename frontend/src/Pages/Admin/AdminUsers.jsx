@@ -73,6 +73,9 @@ const AdminUsers = () => {
             <option value="">All roles</option>
             <option value="candidate">Candidate</option>
             <option value="recruiter">Recruiter</option>
+            <option value="hr_manager">HR Manager</option>
+            <option value="interviewer">Interviewer</option>
+            <option value="admin">Admin</option>
           </select>
           <select value={filters.locked} onChange={(e) => setFilters((prev) => ({ ...prev, locked: e.target.value }))} className="rounded-2xl border border-slate-200 px-4 py-3 outline-none">
             <option value="">Any lock state</option>
@@ -122,7 +125,7 @@ const AdminUsers = () => {
                     <div className="font-medium text-slate-900">{user.candidate_name || user.recruiter_name || user.login_name}</div>
                     <div className="text-slate-500">{user.candidate_email || user.recruiter_email || user.login_name}</div>
                   </td>
-                  <td className="px-6 py-4 capitalize text-slate-700">{user.role}</td>
+                  <td className="px-6 py-4 capitalize text-slate-700">{String(user.role || "").replace(/_/g, " ")}</td>
                   <td className="px-6 py-4">
                     <div className="flex flex-wrap gap-2">
                       <span className={`rounded-full px-3 py-1 text-xs font-medium ${user.is_locked ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>{user.is_locked ? "Locked" : "Unlocked"}</span>

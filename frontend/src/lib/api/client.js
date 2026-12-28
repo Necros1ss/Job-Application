@@ -5,6 +5,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "/api";
 const ROLE_KEY = "userRole";
 
 let _initializeSessionPromise = null;
+let _refreshPromise = null;
 
 const getRoleStorage = () => {
   if (typeof window === "undefined") {
@@ -111,8 +112,17 @@ export const persistAuthData = (authData) => {
 };
 
 export const refreshSession = async () => {
-  const payload = await authFetch("/auth/refresh", { method: "POST" });
-  return persistAuthData(normalizeAuthPayload(payload));
+  if (_refreshPromise) {
+    return _refreshPromise;
+  }
+
+  _refreshPromise = authFetch("/auth/refresh", { method: "POST" })
+    .then((payload) => persistAuthData(normalizeAuthPayload(payload)))
+    .finally(() => {
+      _refreshPromise = null;
+    });
+
+  return _refreshPromise;
 };
 
 export const initializeSession = async () => {
@@ -172,11 +182,10 @@ export const request = async (path, options = {}) => {
       const payload = await response.json();
       if (Array.isArray(payload?.errors) && payload.errors.length > 0) {
         errorMessage = payload.errors.map((error) => error.message).join("; ");
-      }
-      if (payload?.detail) {
+      } else if (payload?.detail) {
         errorMessage = `${payload.message || errorMessage}: ${payload.detail}`;
-      } else {
-        errorMessage = payload.message || errorMessage;
+      } else if (payload?.message) {
+        errorMessage = payload.message;
       }
     } catch {
       errorMessage = response.statusText || errorMessage;

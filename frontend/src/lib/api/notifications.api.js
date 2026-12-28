@@ -1,6 +1,5 @@
-// Notification API domain placeholder
-// SSE stream endpoint is /api/notifications/stream
+import { request } from "./client";
 
 export const notificationsApi = {
-  // Add notification-specific methods here if needed in the future
+  createStreamTicket: () => request("/notifications/ticket", { method: "POST" }),
 };

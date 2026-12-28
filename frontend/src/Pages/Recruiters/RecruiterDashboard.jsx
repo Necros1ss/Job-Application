@@ -52,7 +52,9 @@ const STATUS_CHART_META = [
   { key: "applied", label: "Applied", color: "#3b82f6" },
   { key: "reviewed", label: "Reviewed", color: "#eab308" },
   { key: "scheduled_interview", label: "Interview", color: "#f97316" },
+  { key: "offer", label: "Offer", color: "#06b6d4" },
   { key: "accepted", label: "Accepted", color: "#22c55e" },
+  { key: "declined", label: "Declined", color: "#94a3b8" },
   { key: "rejected", label: "Rejected", color: "#ef4444" },
 ];
 
@@ -67,7 +69,9 @@ const EMPTY_ANALYTICS = {
     applied: 0,
     reviewed: 0,
     scheduled_interview: 0,
+    offer: 0,
     accepted: 0,
+    declined: 0,
     rejected: 0,
   },
   applicationsByWeek: [],
@@ -171,16 +175,21 @@ const RecruiterDashboard = () => {
   const stats = useMemo(() => {
     const totalJobs = jobs.length;
     const activeJobs = jobs.filter((j) => {
+      if (j.status && j.status !== "active") return false;
       if (!j.deadline) return true;
       return new Date(j.deadline) >= new Date();
     }).length;
-    const totalCandidates = applications.length;
-    const interviews = applications.filter((a) => isInterviewStatus(a.status)).length;
-    const offers = applications.filter((a) => isOfferStatus(a.status)).length;
-    const pending = applications.filter((a) => getApplicationDisplayStatus(a.status) === "applied").length;
+    const byStatus = analytics.applicationsByStatus || EMPTY_ANALYTICS.applicationsByStatus;
+    const totalCandidates = STATUS_CHART_META.reduce(
+      (sum, item) => sum + Number(byStatus[item.key] || 0),
+      0
+    );
+    const interviews = Number(byStatus.scheduled_interview || 0);
+    const offers = Number(byStatus.offer || 0) + Number(byStatus.accepted || 0);
+    const pending = Number(byStatus.applied || 0) + Number(byStatus.reviewed || 0);
 
     return { totalJobs, activeJobs, totalCandidates, interviews, offers, pending };
-  }, [jobs, applications]);
+  }, [jobs, analytics.applicationsByStatus]);
 
   const funnelStats = useMemo(() => {
     const interviewConversion = stats.totalCandidates > 0
@@ -351,31 +360,15 @@ const RecruiterDashboard = () => {
   };
 
   const applicationStatusStats = useMemo(() => {
+    const byStatus = analytics.applicationsByStatus || EMPTY_ANALYTICS.applicationsByStatus;
     const counts = {
-      pending: 0,
-      interview: 0,
-      offered: 0,
-      rejected: 0,
+      pending: Number(byStatus.applied || 0) + Number(byStatus.reviewed || 0),
+      interview: Number(byStatus.scheduled_interview || 0),
+      offered: Number(byStatus.offer || 0) + Number(byStatus.accepted || 0),
+      rejected: Number(byStatus.rejected || 0) + Number(byStatus.declined || 0),
     };
 
-    applications.forEach((app) => {
-      const status = getApplicationDisplayStatus(app.status);
-      if (status === "offered") {
-        counts.offered += 1;
-        return;
-      }
-      if (status === "interview") {
-        counts.interview += 1;
-        return;
-      }
-      if (status === "rejected") {
-        counts.rejected += 1;
-        return;
-      }
-      counts.pending += 1;
-    });
-
-    const total = applications.length;
+    const total = counts.pending + counts.interview + counts.offered + counts.rejected;
 
     const items = [
       { key: "pending", label: "Pending", shortLabel: "P", value: counts.pending, barClass: "bg-yellow-400", color: "#facc15" },
@@ -400,7 +393,7 @@ const RecruiterDashboard = () => {
       : "conic-gradient(#e5e7eb 0% 100%)";
 
     return { items, maxValue, total, conicGradient };
-  }, [applications]);
+  }, [analytics.applicationsByStatus]);
 
   const getStatusBadge = (status) => {
     if (isOfferStatus(status))
@@ -415,7 +408,7 @@ const RecruiterDashboard = () => {
   const getActivityDot = (eventType) => {
     if (eventType === "offer_sent") return "bg-emerald-500";
     if (eventType === "interview_scheduled") return "bg-amber-500";
-    if (eventType === "application_rejected") return "bg-red-500";
+    if (eventType === "rejected" || eventType === "application_rejected") return "bg-red-500";
     if (eventType === "message_sent") return "bg-blue-500";
     return "bg-slate-400";
   };

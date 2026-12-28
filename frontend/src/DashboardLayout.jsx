@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import SideBar from "./Components/SideBar.jsx";
 import AccountMenu from "./Components/AccountMenu";
-import LanguageSwitcher from "./Components/LanguageSwitcher";
 import NotificationBell from "./Components/NotificationBell";
 import ThemeToggle from "./Components/ThemeToggle";
 import { Navigate, Outlet } from "react-router-dom";
@@ -90,7 +89,6 @@ const DashboardLayout = ({ allowedRole }) => {
             <span className="hidden text-sm font-medium text-[var(--text-secondary)] md:block">
               {getRoleDisplayName(role)}
             </span>
-            <LanguageSwitcher compact />
             <ThemeToggle />
             <NotificationBell />
             <div className="h-6 w-px bg-[var(--border-primary)]" />

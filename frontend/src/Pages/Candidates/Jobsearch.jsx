@@ -425,7 +425,7 @@ const Jobsearch = () => {
 
   const resultLabel = isLoading
     ? "Searching jobs..."
-    : `Tìm thấy ${totalJobs} việc làm${filters.search ? ` cho "${filters.search}"` : ""}`;
+    : `Found ${totalJobs} jobs${filters.search ? ` for "${filters.search}"` : ""}`;
 
   return (
     <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]">

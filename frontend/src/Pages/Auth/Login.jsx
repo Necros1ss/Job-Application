@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { authApi } from "../../lib/api/index";
 import { FaArrowLeft, FaBriefcase, FaCheckCircle, FaEye, FaEyeSlash } from "react-icons/fa";
 import { showError } from "../../utils/toast";
-import LanguageSwitcher from "../../Components/LanguageSwitcher";
 import { useI18n } from "../../lib/i18n";
 import { useAuthStore } from "../../store/authStore";
 
@@ -126,9 +125,6 @@ const Login = () => {
               <p className="text-xs font-medium uppercase text-[#737373]">{t("auth.welcomeBack")}</p>
               <h2 className="mt-2 text-[40px] font-semibold leading-none text-black">{t("auth.loginTitle")}</h2>
               <p className="mt-3 text-sm leading-6 text-[#737373]">{t("auth.loginSubtitle")}</p>
-            </div>
-            <div className="mb-6">
-              <LanguageSwitcher />
             </div>
 
           <form onSubmit={handleLogin} className="space-y-5">

@@ -58,6 +58,12 @@ export const jobPostsApi = {
       body: JSON.stringify(payload),
     }),
 
+  updateStatus: (id, status) =>
+    request(`/job-posts/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
+
   remove: (id) =>
     request(`/job-posts/${id}`, {
       method: "DELETE",

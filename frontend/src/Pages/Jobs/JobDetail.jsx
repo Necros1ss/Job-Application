@@ -16,8 +16,9 @@ import { showError, showSuccess } from "../../utils/toast";
 const JobDetail = () => {
   const navigate = useNavigate();
   const { id } = useParams();
+  const isAuthenticated = Boolean(tokenStorage.getToken());
   const currentRole = tokenStorage.getRole() === "recruiter" ? "recruiter" : "candidate";
-  const isRecruiterView = currentRole === "recruiter";
+  const isRecruiterView = isAuthenticated && currentRole === "recruiter";
   // State của bạn
   const [userName, setUserName] = useState("");
   const [userEmail, setUserEmail] = useState("");
@@ -61,6 +62,10 @@ const JobDetail = () => {
   };
 
   const handleSaveClick = async (jobId) => {
+    if (!isAuthenticated) {
+      navigate("/login");
+      return;
+    }
     if (!jobId || savingJobIds.has(jobId)) return;
     setSavingJobIds((prev) => new Set([...prev, jobId]));
     try {
@@ -118,32 +123,26 @@ const JobDetail = () => {
     return parsed < today;
   }
 
-  const toIsoDate = (date) => date.toISOString().split("T")[0];
-
-  const getDeadlineByStatus = (status) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (status === "closed") {
-      const yesterday = new Date(today);
-      yesterday.setDate(yesterday.getDate() - 1);
-      return toIsoDate(yesterday);
-    }
-    return null;
-  };
-
   useEffect(() => {
-    const fetchUserData = async () => {
+    const fetchInitialData = async () => {
+      try {
+        const listData = await jobPostsApi.list();
+        setJobs(listData);
+      } catch (error) {
+        showError(error.message || "Failed to load jobs");
+      }
+
+      if (!isAuthenticated) return;
       try {
         const response = await usersApi.me();
         setUserName(response.name);
         setUserEmail(response.email);
-        setJobs(await jobPostsApi.list());
       } catch (error) {
         showError(error.message || "Failed to load profile");
       }
     };
-    fetchUserData();
-  }, []);
+    fetchInitialData();
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const fetchJobDetail = async () => {
@@ -158,7 +157,7 @@ const JobDetail = () => {
   }, [id]);
 
   useEffect(() => {
-    if (!id || isRecruiterView) return;
+    if (!id || !isAuthenticated || isRecruiterView) return;
     const fetchAppliedStatus = async () => {
     try {
       const apps = await applicationsApi.list();
@@ -172,15 +171,15 @@ const JobDetail = () => {
     }
   };
     fetchAppliedStatus();
-  }, [id, isRecruiterView]);
+  }, [id, isAuthenticated, isRecruiterView]);
 
   useEffect(() => {
     if (!isRecruiterView) return;
-    setRecruiterStatus(checkDeadline(jobDetail?.deadline) ? "closed" : "open");
+    setRecruiterStatus(jobDetail?.status === "hidden" ? "closed" : "open");
   }, [jobDetail, isRecruiterView]);
 
   useEffect(() => {
-    if (isRecruiterView) return;
+    if (!isAuthenticated || isRecruiterView) return;
 
     let mounted = true;
     const loadSavedJobs = async () => {
@@ -213,35 +212,25 @@ const JobDetail = () => {
     return () => {
       mounted = false;
     };
-  }, [isRecruiterView]);
+  }, [isAuthenticated, isRecruiterView]);
 
   const isSaved = savedJobIds.has(jobDetail?.id);
-  const isClosed = checkDeadline(jobDetail?.deadline);
-  const currentRecruiterStatus = isClosed ? "closed" : "open";
+  const isClosed = jobDetail?.status === "hidden" || checkDeadline(jobDetail?.deadline);
+  const currentRecruiterStatus = jobDetail?.status === "hidden" ? "closed" : "open";
   const hasStatusChanged = recruiterStatus !== currentRecruiterStatus;
 
   const handleRecruiterStatusSave = async () => {
     if (!isRecruiterView || !jobDetail?.id || !hasStatusChanged) return;
 
-    const nextDeadline = getDeadlineByStatus(recruiterStatus);
+    const nextApiStatus = recruiterStatus === "closed" ? "hidden" : "active";
 
     setIsUpdatingStatus(true);
     try {
-      await jobPostsApi.update(jobDetail.id, {
-        title: jobDetail?.title || "Untitled Job",
-        description: jobDetail?.description || "",
-        location: jobDetail?.location || "",
-        salary: jobDetail?.salary || "",
-        experience: jobDetail?.experience || "",
-        employment_type: jobDetail?.employment_type || "",
-        deadline: nextDeadline,
-        responsibilities: jobDetail?.responsibilities || "",
-        requirements: jobDetail?.requirements || "",
-      });
+      const updated = await jobPostsApi.updateStatus(jobDetail.id, nextApiStatus);
 
       setJobDetail((prev) => ({
         ...prev,
-        deadline: nextDeadline,
+        status: updated?.status || nextApiStatus,
       }));
       showSuccess("Job status saved.");
     } catch (error) {
@@ -251,6 +240,18 @@ const JobDetail = () => {
       setIsUpdatingStatus(false);
     }
   };
+
+  const handleCopyShareLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      showSuccess("Job link copied to clipboard");
+    } catch {
+      showError("Unable to copy link");
+    }
+  };
+
+  const shareUrl = encodeURIComponent(window.location.href);
+  const shareTitle = encodeURIComponent(jobDetail?.title || "Job Opportunity");
 
   let buttonText = "Apply Now";
   let applyButtonClass = "flex-1 md:flex-none flex items-center justify-center px-8 py-2.5 font-semibold rounded-lg transition shadow-sm text-white ";
@@ -354,7 +355,7 @@ const JobDetail = () => {
                 </button>
                 <button 
                   disabled={isClosed || isApplied}
-                  onClick={() => setShowApplyModal(true)}
+                  onClick={() => (isAuthenticated ? setShowApplyModal(true) : navigate("/login"))}
                   className={applyButtonClass}
                 >
                   {buttonText}
@@ -457,7 +458,18 @@ const JobDetail = () => {
                 </div>
                 <div className="flex justify-between pb-2">
                   <span className="text-gray-500">Website</span>
-                  <a href="#" className="font-semibold text-emerald-600 hover:underline">{jobDetail?.website || "Phone"}</a>
+                  {jobDetail?.website ? (
+                    <a
+                      href={/^https?:\/\//i.test(jobDetail.website) ? jobDetail.website : `https://${jobDetail.website}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-semibold text-emerald-600 hover:underline"
+                    >
+                      {jobDetail.website}
+                    </a>
+                  ) : (
+                    <span className="font-semibold text-gray-400">—</span>
+                  )}
                 </div>
               </div>
               <button
@@ -529,9 +541,32 @@ const JobDetail = () => {
             <div className="bg-white rounded-2xl p-6 shadow-sm">
               <h3 className="font-bold text-gray-900 mb-4">Share this Job</h3>
               <div className="flex gap-3">
-                <button className="flex-1 h-10 flex items-center justify-center bg-gray-50 border border-gray-200 text-gray-600 rounded-lg hover:bg-gray-100 transition"><FaLink /></button>
-                <button className="flex-1 h-10 flex items-center justify-center bg-[#1DA1F2] text-white rounded-lg hover:bg-blue-500 transition"><FaTwitter /></button>
-                <button className="flex-1 h-10 flex items-center justify-center bg-[#0A66C2] text-white rounded-lg hover:bg-blue-700 transition"><FaLinkedinIn /></button>
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  aria-label="Copy job link"
+                  className="flex-1 h-10 flex items-center justify-center bg-gray-50 border border-gray-200 text-gray-600 rounded-lg hover:bg-gray-100 transition"
+                >
+                  <FaLink />
+                </button>
+                <a
+                  href={`https://twitter.com/intent/tweet?text=${shareTitle}&url=${shareUrl}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Share on Twitter"
+                  className="flex-1 h-10 flex items-center justify-center bg-[#1DA1F2] text-white rounded-lg hover:bg-blue-500 transition"
+                >
+                  <FaTwitter />
+                </a>
+                <a
+                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${shareUrl}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Share on LinkedIn"
+                  className="flex-1 h-10 flex items-center justify-center bg-[#0A66C2] text-white rounded-lg hover:bg-blue-700 transition"
+                >
+                  <FaLinkedinIn />
+                </a>
               </div>
             </div>
 
@@ -544,9 +579,13 @@ const JobDetail = () => {
               <p className="text-xs font-bold text-emerald-600 uppercase tracking-widest mb-1">Recommendation</p>
               <h2 className="text-2xl font-bold text-gray-900">Similar Jobs for You</h2>
             </div>
-            <a href="#" className="text-emerald-600 font-semibold hover:underline flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => navigate(isRecruiterView ? "/recruiter/job" : "/candidate/job")}
+              className="text-emerald-600 font-semibold hover:underline flex items-center gap-1"
+            >
               View all listings <span className="text-lg">→</span>
-            </a>
+            </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

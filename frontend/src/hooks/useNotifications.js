@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { initializeSession, tokenStorage } from "../lib/api/index";
+import { initializeSession, notificationsApi, tokenStorage } from "../lib/api/index";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "/api";
 const MAX_NOTIFICATIONS = 50;
@@ -12,14 +12,9 @@ const NOTIFICATION_EVENTS = [
   "account_unlocked",
 ];
 
-const getStreamUrl = () => {
-  const token = tokenStorage.getToken();
-  const url = new URL(`${API_BASE_URL.replace(/\/$/, "")}/notifications/stream`);
-
-  if (token) {
-    url.searchParams.set("token", token);
-  }
-
+const getStreamUrl = (ticket) => {
+  const url = new URL(`${API_BASE_URL.replace(/\/$/, "")}/notifications/stream`, window.location.origin);
+  url.searchParams.set("ticket", ticket);
   return url.toString();
 };
 
@@ -55,7 +50,6 @@ export const useNotifications = ({ enabled = true } = {}) => {
   const eventSourceRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const reconnectAttemptRef = useRef(0);
-  const mountedRef = useRef(false);
   const [notifications, setNotifications] = useState([]);
   const [connectionState, setConnectionState] = useState("idle");
 
@@ -82,17 +76,17 @@ export const useNotifications = ({ enabled = true } = {}) => {
   }, []);
 
   useEffect(() => {
-    mountedRef.current = true;
+    let cancelled = false;
 
     if (!enabled || typeof window === "undefined" || typeof EventSource === "undefined") {
       setConnectionState("idle");
       return () => {
-        mountedRef.current = false;
+        cancelled = true;
       };
     }
 
     const scheduleReconnect = () => {
-      if (!mountedRef.current) {
+      if (cancelled) {
         return;
       }
 
@@ -110,8 +104,10 @@ export const useNotifications = ({ enabled = true } = {}) => {
       try {
         await initializeSession();
 
-        if (!tokenStorage.getToken() || !mountedRef.current) {
-          setConnectionState("idle");
+        if (cancelled || !tokenStorage.getToken()) {
+          if (!cancelled) {
+            setConnectionState("idle");
+          }
           return;
         }
 
@@ -119,24 +115,38 @@ export const useNotifications = ({ enabled = true } = {}) => {
         closeStream();
         setConnectionState("connecting");
 
-        const source = new EventSource(getStreamUrl(), { withCredentials: true });
+        const ticketPayload = await notificationsApi.createStreamTicket();
+        if (cancelled) {
+          return;
+        }
+        if (!ticketPayload?.ticket) {
+          scheduleReconnect();
+          return;
+        }
+
+        const source = new EventSource(getStreamUrl(ticketPayload.ticket), { withCredentials: true });
+        if (cancelled) {
+          source.close();
+          return;
+        }
         eventSourceRef.current = source;
 
         source.onopen = () => {
           reconnectAttemptRef.current = 0;
-          if (mountedRef.current) {
+          if (!cancelled) {
             setConnectionState("connected");
           }
         };
 
         source.onerror = () => {
-          if (mountedRef.current) {
+          if (!cancelled) {
             scheduleReconnect();
           }
         };
 
         NOTIFICATION_EVENTS.forEach((eventType) => {
           source.addEventListener(eventType, (event) => {
+            if (cancelled) return;
             try {
               addNotification(eventType, JSON.parse(event.data));
             } catch {
@@ -152,7 +162,7 @@ export const useNotifications = ({ enabled = true } = {}) => {
     connect();
 
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       clearReconnectTimer();
       closeStream();
     };

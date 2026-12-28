@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { FaBuilding, FaMapMarkerAlt, FaGlobe, FaBriefcase, FaRegEnvelope, FaPhoneAlt } from "react-icons/fa";
 import TopBar from "../../Components/TopBar";
-import { jobPostsApi, usersApi } from "../../lib/api/index";
+import { jobPostsApi, tokenStorage, usersApi } from "../../lib/api/index";
 import { showError } from "../../utils/toast";
 
 const defaultCompanyLogo = "https://api.dicebear.com/8.x/initials/svg?seed=Company&backgroundColor=e0f2fe&textColor=0369a1";
@@ -17,6 +17,7 @@ const Company = () => {
   const [isLoading, setIsLoading] = useState("");
 
   useEffect(() => {
+    if (!tokenStorage.getToken()) return;
     const fetchUserData = async () => {
       try {
         const response = await usersApi.me();
@@ -48,12 +49,12 @@ const Company = () => {
   }, [id]);
 
   const companySubtitle = useMemo(() => {
-    if (!jobDetail?.jobTitle) {
+    if (!jobDetail?.title) {
       return "Hiring company information";
     }
 
-    return `Hiring for: ${jobDetail.jobTitle}`;
-  }, [jobDetail?.jobTitle]);
+    return `Hiring for: ${jobDetail.title}`;
+  }, [jobDetail?.title]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
@@ -98,23 +99,23 @@ const Company = () => {
                 <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100">
                   <div className="flex items-center gap-3 text-slate-500 text-sm font-medium mb-2">
                     <FaBuilding className="text-emerald-600" />
-                    Founded
+                    Industry
                   </div>
-                  <p className="text-lg font-bold text-slate-900">{jobDetail?.industry || "Clean Technology"}</p>
+                  <p className="text-lg font-bold text-slate-900">{jobDetail?.industry || "Not specified"}</p>
                 </div>
                 <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100">
                   <div className="flex items-center gap-3 text-slate-500 text-sm font-medium mb-2">
                     <FaMapMarkerAlt className="text-emerald-600" />
-                    Company Size
+                    Location
                   </div>
-                  <p className="text-lg font-bold text-slate-900">{jobDetail?.address || "Remote / Hybrid"}</p>
+                  <p className="text-lg font-bold text-slate-900">{jobDetail?.address || jobDetail?.location || "Remote / Hybrid"}</p>
                 </div>
                 <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100">
                   <div className="flex items-center gap-3 text-slate-500 text-sm font-medium mb-2">
                     <FaBriefcase className="text-emerald-600" />
-                    Company Type  
+                    Open Role
                   </div>
-                  <p className="text-lg font-bold text-slate-900">{jobDetail?.jobTitle || "Open Position"}</p>
+                  <p className="text-lg font-bold text-slate-900">{jobDetail?.title || "Open Position"}</p>
                 </div>
               </div>
 
@@ -157,15 +158,15 @@ const Company = () => {
                   <div className="space-y-3 text-sm text-slate-200">
                     <div className="flex items-center gap-3">
                       <FaRegEnvelope className="text-emerald-300 shrink-0" />
-                      <span>{jobDetail?.email || "Open Position"}</span>
+                      <span>{jobDetail?.email || "Not provided"}</span>
                     </div>
                     <div className="flex items-center gap-3">
                       <FaGlobe className="text-emerald-300 shrink-0" />
-                      <span>{jobDetail?.website || "Open Position"}</span>
+                      <span>{jobDetail?.website || "Not provided"}</span>
                     </div>
                      <div className="flex items-center gap-3">
                       <FaPhoneAlt className="text-emerald-300 shrink-0" />
-                      <span>{jobDetail?.phone || "Open Position"}</span>
+                      <span>{jobDetail?.phone || "Not provided"}</span>
                     </div>
                   </div>
             </div>

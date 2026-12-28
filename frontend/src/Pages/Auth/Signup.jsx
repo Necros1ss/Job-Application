@@ -5,7 +5,6 @@ import { FaBriefcase, FaUserTie } from "react-icons/fa6";
 import { authApi } from "../../lib/api/index";
 import { showError } from "../../utils/toast";
 import { validateEmail } from "../../utils/validation";
-import LanguageSwitcher from "../../Components/LanguageSwitcher";
 import { useI18n } from "../../lib/i18n";
 import { useAuthStore } from "../../store/authStore";
 
@@ -176,9 +175,6 @@ const Signup = () => {
               <p className="mt-3 text-sm leading-6 text-[#737373]">
                 {t("auth.signupSubtitle")}
               </p>
-            </div>
-            <div className="mb-6">
-              <LanguageSwitcher />
             </div>
 
             <div className="mb-6 grid gap-3 sm:grid-cols-2">

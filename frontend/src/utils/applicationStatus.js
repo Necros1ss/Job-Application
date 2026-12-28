@@ -1,6 +1,6 @@
-const INTERVIEW_STATUSES = new Set(["interview", "interviewing", "scheduled_interview", "reviewed"]);
-const OFFER_STATUSES = new Set(["accepted", "offered"]);
-const REJECTED_STATUSES = new Set(["rejected"]);
+const INTERVIEW_STATUSES = new Set(["interview", "interviewing", "scheduled_interview"]);
+const OFFER_STATUSES = new Set(["offer", "accepted", "offered"]);
+const REJECTED_STATUSES = new Set(["rejected", "declined"]);
 
 export const normalizeApplicationStatus = (status) => (status || "").trim().toLowerCase();
 

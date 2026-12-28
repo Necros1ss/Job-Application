@@ -7,6 +7,7 @@ export const interviewsApi = {
     return request(`/interviews/recruiter${query}`);
   },
   listInterviewers: () => request("/interviews/interviewers"),
+  getEvaluation: (id) => request(`/interviews/${id}/evaluation`),
   create: (payload) =>
     request("/interviews", {
       method: "POST",

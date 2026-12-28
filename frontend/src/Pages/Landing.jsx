@@ -15,7 +15,6 @@ import {
   FaUserTie,
   FaUsers,
 } from "react-icons/fa";
-import LanguageSwitcher from "../Components/LanguageSwitcher";
 import ThemeToggle from "../Components/ThemeToggle";
 import { useI18n } from "../lib/i18n";
 
@@ -145,7 +144,6 @@ const Landing = () => {
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <LanguageSwitcher compact />
             <ThemeToggle />
             <Link
               to="/login"
@@ -287,7 +285,7 @@ const Landing = () => {
           <div className="mb-10 max-w-2xl">
             <p className="text-xs font-semibold uppercase text-[#737373] dark:text-[#a3a3a3]">{t("landing.features")}</p>
             <h2 className="mt-2 text-[34px] font-bold leading-tight text-black dark:text-white sm:text-[42px]">
-              {t("landing.stories")}
+              {t("landing.featuresHeading", "Everything you need to hire faster")}
             </h2>
           </div>
 
@@ -334,7 +332,7 @@ const Landing = () => {
                   <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-black text-white dark:bg-white dark:text-black">
                     <Icon size={19} />
                   </div>
-                  <p className="text-xs font-semibold uppercase text-[#737373] dark:text-[#a3a3a3]">{t("common.page")} {index + 1}</p>
+                  <p className="text-xs font-semibold uppercase text-[#737373] dark:text-[#a3a3a3]">Step {index + 1}</p>
                   <h3 className="mt-2 text-lg font-bold text-black dark:text-white">{t(titleKey)}</h3>
                   <p className="mt-3 text-sm leading-6 text-[#737373] dark:text-[#a3a3a3]">{t(descriptionKey)}</p>
                 </article>

@@ -12,8 +12,6 @@ import JobDetail from "./Pages/Jobs/JobDetail";
 import Company from "./Pages/Info/Company";
 import Settings from "./Pages/Settings";
 import NotFound from "./Pages/NotFound";
-import { I18nProvider } from "./lib/i18n";
-import AutoTranslate from "./Components/AutoTranslate";
 import ErrorBoundary from "./Components/ErrorBoundary";
 
 // Lazy-loaded candidate pages
@@ -29,8 +27,6 @@ const LazyEmployeePortal = lazy(() => import("./Pages/Candidates/EmployeePortal"
 const LazyRecruiterDashboard = lazy(() => import("./Pages/Recruiters/RecruiterDashboard"));
 const LazyRecruiterProfile = lazy(() => import("./Pages/Recruiters/Profile"));
 const LazyJobPost = lazy(() => import("./Pages/Recruiters/JobPost"));
-const LazyCreateJob = lazy(() => import("./Pages/Recruiters/CreateJob"));
-const LazyEditJob = lazy(() => import("./Pages/Recruiters/EditJob"));
 const LazyApplication = lazy(() => import("./Pages/Recruiters/Application"));
 const LazyApplicationDetail = lazy(() => import("./Pages/Recruiters/ApplicationDetail"));
 const LazyInterviewList = lazy(() => import("./Pages/Recruiters/InterviewList"));
@@ -62,10 +58,8 @@ const LoadingFallback = () => (
 function App() {
   return (
     <ErrorBoundary>
-      <I18nProvider>
-        <AutoTranslate />
-        <Router>
-          <Routes>
+      <Router>
+        <Routes>
       <Route index element={<Landing />} />
       <Route path="login" element={<Login />} />
       <Route path="signup" element={<SelectRole />} />
@@ -87,7 +81,7 @@ function App() {
         <Route path="messages" element={<Suspense fallback={<LoadingFallback />}><LazyMessages /></Suspense>} />
         <Route path="onboarding" element={<Suspense fallback={<LoadingFallback />}><LazyCandidateOnboarding /></Suspense>} />
         <Route path="employee" element={<Suspense fallback={<LoadingFallback />}><LazyEmployeePortal /></Suspense>} />
-        <Route path="saved-jobs" element={<Suspense fallback={<LoadingFallback />}><LazyApplications /></Suspense>} />
+        <Route path="saved-jobs" element={<Suspense fallback={<LoadingFallback />}><LazyApplications initialTab="saved" /></Suspense>} />
         <Route path="settings" element={<Settings />} />
       </Route>
       <Route path="/recruiter" element={<DashboardLayout allowedRole="recruiter" />}>
@@ -96,8 +90,6 @@ function App() {
         <Route path="profile" element={<Suspense fallback={<LoadingFallback />}><LazyRecruiterProfile /></Suspense>} />
         <Route path="settings" element={<Settings />} />
         <Route path="job" element={<Suspense fallback={<LoadingFallback />}><LazyJobPost /></Suspense>} />
-        <Route path="job/create" element={<Suspense fallback={<LoadingFallback />}><LazyCreateJob /></Suspense>} />
-        <Route path="job/:id/edit" element={<Suspense fallback={<LoadingFallback />}><LazyEditJob /></Suspense>} />
         <Route path="application" element={<Suspense fallback={<LoadingFallback />}><LazyApplication /></Suspense>} />
         <Route path="application/:id" element={<Suspense fallback={<LoadingFallback />}><LazyApplicationDetail /></Suspense>} />
         <Route path="interviews" element={<Suspense fallback={<LoadingFallback />}><LazyInterviewList /></Suspense>} />
@@ -109,6 +101,7 @@ function App() {
         <Route path="dashboard" element={<Suspense fallback={<LoadingFallback />}><LazyAdminDashboard /></Suspense>} />
         <Route path="users" element={<Suspense fallback={<LoadingFallback />}><LazyAdminUsers /></Suspense>} />
         <Route path="jobs" element={<Suspense fallback={<LoadingFallback />}><LazyAdminJobs /></Suspense>} />
+        <Route path="settings" element={<Settings />} />
       </Route>
       <Route path="/hr-manager" element={<DashboardLayout allowedRole="hr_manager" />}>
         <Route index element={<Suspense fallback={<LoadingFallback />}><LazyHRManagerDashboard /></Suspense>} />
@@ -128,7 +121,6 @@ function App() {
       <Route path="*" element={<NotFound />} />
           </Routes>
         </Router>
-      </I18nProvider>
     </ErrorBoundary>
   );
 }

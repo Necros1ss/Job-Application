@@ -490,7 +490,7 @@ const CandidateProfile = () => {
             <section className="grid gap-4 lg:grid-cols-3">
               <FieldCard icon={<MdEmail />} label="Email address" value={profile.email} />
               <FieldCard icon={<MdCake />} label="Date of birth" value={formatDate(profile.dob)} />
-              <FieldCard icon={<MdBadge />} label="Age" value={age !== null ? `${age} years old` : "Not updated"} />
+              <FieldCard icon={<MdBadge />} label="Age" value={typeof age === "number" ? `${age} years old` : "Not updated"} />
             </section>
 
             <section className="blueprint-card p-5 md:p-6">

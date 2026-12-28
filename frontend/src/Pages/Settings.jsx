@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import PropTypes from "prop-types";
 import {
   FaBell,
@@ -12,7 +13,7 @@ import {
 } from "react-icons/fa";
 import { useAuthStore } from "../store/authStore";
 import DeleteAccountModal from "../Components/DeleteAccountModal";
-import { accountApi, usersApi } from "../lib/api/index";
+import { accountApi, tokenStorage, usersApi } from "../lib/api/index";
 import { useI18n } from "../lib/i18n";
 import { showError, showSuccess } from "../utils/toast";
 
@@ -102,7 +103,8 @@ PasswordField.propTypes = {
 
 const Settings = () => {
   const { t } = useI18n();
-  const { user, setUser } = useAuthStore();
+  const navigate = useNavigate();
+  const { user, setUser, clearUser } = useAuthStore();
   const [activeTab, setActiveTab] = useState("security");
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
   const [profile, setProfile] = useState(user);
@@ -217,7 +219,10 @@ const Settings = () => {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      showSuccess("Password changed successfully!");
+      showSuccess("Password changed successfully! Please sign in again.");
+      tokenStorage.clear();
+      if (typeof clearUser === "function") clearUser();
+      navigate("/login", { replace: true });
     } catch (err) {
       showError(err.message || "Failed to change password");
     } finally {

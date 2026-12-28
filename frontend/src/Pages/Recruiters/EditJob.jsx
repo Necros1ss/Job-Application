@@ -12,7 +12,7 @@ const EditJob = ({ isOpen, job, onClose, onSuccess }) => {
     title: job?.title || "",
     location: job?.location || "",
     salary: job?.salary || "",
-    employment_type: job?.employment_type || "Full-time",
+    employment_type: (job?.employment_type || "full-time").toLowerCase(),
     experience: job?.experience || "",
     deadline: job?.formattedDeadline || "",
     description: job?.description || "",
@@ -114,11 +114,22 @@ const EditJob = ({ isOpen, job, onClose, onSuccess }) => {
                       onChange={handleChange}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-200 focus:border-emerald-400 outline-none transition-all bg-white"
                     >
-                      <option value="Full-time">Full-time</option>
-                      <option value="Part-time">Part-time</option>
-                      <option value="Contract">Contract</option>
-                      <option value="Internship">Internship</option>
+                      <option value="full-time">Full-time</option>
+                      <option value="part-time">Part-time</option>
+                      <option value="contract">Contract</option>
+                      <option value="internship">Internship</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Experience</label>
+                    <input
+                      type="text"
+                      name="experience"
+                      value={form.experience}
+                      onChange={handleChange}
+                      placeholder="e.g. 2+ years, Junior, Senior"
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-200 focus:border-emerald-400 outline-none transition-all"
+                    />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Application Deadline</label>

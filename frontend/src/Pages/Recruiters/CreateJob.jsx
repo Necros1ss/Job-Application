@@ -175,6 +175,20 @@ const CreateJob = ({ isOpen, onClose, onSuccess }) => {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                      Experience
+                    </label>
+                    <input
+                      type="text"
+                      name="experience"
+                      value={form.experience}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      placeholder="e.g. 2+ years, Junior, Senior"
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-200 focus:border-emerald-400 outline-none transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">
                       <span className="flex items-center gap-1.5"><FaRegCalendarAlt size={14} /> Application Deadline</span>
                     </label>
                     <input

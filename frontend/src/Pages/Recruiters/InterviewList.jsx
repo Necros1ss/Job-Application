@@ -110,10 +110,11 @@ const InterviewModal = ({ interview, onClose, onSaved }) => {
     const loadApplications = async () => {
       try {
         setIsLoadingApplications(true);
-        const [appRows, interviewerRows] = await Promise.all([
-          applicationsApi.listForRecruiter(),
+        const [appResult, interviewerRows] = await Promise.all([
+          applicationsApi.listForRecruiterPaginated({ page: 1, limit: 100 }),
           interviewsApi.listInterviewers(),
         ]);
+        const appRows = Array.isArray(appResult) ? appResult : appResult?.data || [];
         const eligibleApplications = appRows.filter((item) =>
           ["applied", "reviewed"].includes(String(item.status || "").toLowerCase())
         );
@@ -535,7 +536,13 @@ const InterviewList = () => {
   if (selectedApplication) {
     return (
       <div className="flex-1">
-        <ApplicationDetail candidate={selectedApplication} onBack={() => setSelectedApplication(null)} />
+        <ApplicationDetail
+          candidate={selectedApplication}
+          onBack={() => {
+            setSelectedApplication(null);
+            loadInterviews();
+          }}
+        />
       </div>
     );
   }

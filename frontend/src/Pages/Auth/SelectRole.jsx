@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FaArrowLeft, FaArrowRight, FaBriefcase, FaCheck, FaUserTie } from "react-icons/fa";
-import LanguageSwitcher from "../../Components/LanguageSwitcher";
 
 const SelectRole = () => {
   // i18n removed - using English literals directly
@@ -105,9 +104,6 @@ const SelectRole = () => {
               <p className="mt-3 max-w-xl text-sm leading-6 text-[#737373]">
                 Select the account type that matches what you want to do. You can continue into the signup form with the role already selected.
               </p>
-            </div>
-            <div className="mb-6">
-              <LanguageSwitcher />
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">

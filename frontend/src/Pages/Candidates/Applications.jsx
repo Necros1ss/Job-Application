@@ -60,6 +60,11 @@ const Applications = ({ initialTab = "all" }) => {
   };
 
   useEffect(() => {
+    setActiveTab(initialTab);
+    setCheckedJobIds([]);
+  }, [initialTab]);
+
+  useEffect(() => {
     loadJobs();
     loadSavedJobs();
   }, []);
@@ -95,23 +100,40 @@ const Applications = ({ initialTab = "all" }) => {
   }
 
   const handleBulkDelete = async () => {
-    const confirmDelete = window.confirm("Are you sure you want to delete the selected jobs?");
+    const isSavedTab = activeTab === "saved";
+    const confirmDelete = window.confirm(
+      isSavedTab
+        ? "Are you sure you want to remove the selected saved jobs?"
+        : "Are you sure you want to delete the selected applications?"
+    );
     if (!confirmDelete) return;
 
     const results = await Promise.allSettled(
-      checkedJobIds.map((jobId) => applicationsApi.remove(jobId))
+      checkedJobIds.map((jobId) =>
+        isSavedTab ? savedJobsApi.remove(jobId) : applicationsApi.remove(jobId)
+      )
     );
 
     const failed = results.filter((result) => result.status === "rejected");
     if (failed.length > 0) {
-      showError("Some applications could not be deleted. Please retry.");
+      showError(
+        isSavedTab
+          ? "Some saved jobs could not be removed. Please retry."
+          : "Some applications could not be deleted. Please retry."
+      );
       return;
     }
 
-    setJobs((prev) => prev.filter((job) => !checkedJobIds.includes(job.id)));
+    if (isSavedTab) {
+      setSavedJobs((prev) => prev.filter((job) => !checkedJobIds.includes(job.id)));
+    } else {
+      setJobs((prev) => prev.filter((job) => !checkedJobIds.includes(job.id)));
+    }
     setCheckedJobIds([]);
     setErrorMessage("");
-    showSuccess("Selected applications deleted successfully");
+    showSuccess(
+      isSavedTab ? "Selected saved jobs removed successfully" : "Selected applications deleted successfully"
+    );
   };
 
   const openOfferModal = (job, e) => {
@@ -215,7 +237,10 @@ const Applications = ({ initialTab = "all" }) => {
           {["all", "applied", "interview", "offered", "rejected", "saved"].map((tab) => (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => {
+                setActiveTab(tab);
+                setCheckedJobIds([]);
+              }}
               className={`px-6 py-2.5 rounded-full text-sm font-bold capitalize transition-all ${
                 activeTab === tab 
                   ? "bg-[#188155] text-white shadow-sm" 
@@ -270,7 +295,7 @@ const Applications = ({ initialTab = "all" }) => {
             <div
               key={job.id}
               className={`bg-[var(--bg-elevated)] rounded-2xl p-6 shadow-sm flex flex-col justify-between h-[240px] transition-all hover:shadow-md cursor-pointer ${
-                job.status?.toLowerCase() === 'offered' ? 'border-2 border-[#188155]' : 'border border-[var(--border-primary)]'
+                job.status?.toLowerCase() === 'offer' ? 'border-2 border-[#188155]' : 'border border-[var(--border-primary)]'
               }`}
               onClick={() => openJobDetail(job)}
             >
@@ -305,7 +330,7 @@ const Applications = ({ initialTab = "all" }) => {
                   >
                     <FaTrashAlt />
                   </button>
-                  {job.status?.toLowerCase() === 'offered' ? (
+                  {job.status?.toLowerCase() === 'offer' ? (
                     <button
                       onClick={(e) => { e.stopPropagation(); openOfferModal(job, e); }}
                       className="text-sm font-bold text-[#188155] dark:text-emerald-400 hover:underline"
@@ -349,6 +374,7 @@ const Applications = ({ initialTab = "all" }) => {
                     <th className="px-6 py-4 font-bold">Company</th>
                     <th className="px-6 py-4 font-bold">Status</th>
                     <th className="px-6 py-4 font-bold">Date</th>
+                    <th className="px-6 py-4 font-bold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-primary)]">
@@ -372,6 +398,25 @@ const Applications = ({ initialTab = "all" }) => {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-[var(--text-secondary)] font-medium">{formatDate(job.applicationDate).toUpperCase()}</td>
+                      <td className="px-6 py-4 text-right">
+                        {job.status?.toLowerCase() === "offer" ? (
+                          <button
+                            type="button"
+                            onClick={(e) => openOfferModal(job, e)}
+                            className="text-sm font-bold text-[#188155] dark:text-emerald-400 hover:underline"
+                          >
+                            {t("candidate.viewOffer", "View Offer")}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openJobDetail(job)}
+                            className="text-sm font-semibold text-[var(--text-secondary)] hover:text-[#188155] hover:underline"
+                          >
+                            View Details
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
