@@ -42,24 +42,21 @@ async function isApplied(name) {
   }
 }
 
-async function markApplied(name) {
-  const client = await pool.connect();
-  try {
-    await client.query("INSERT INTO _migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING", [name]);
-  } finally {
-    client.release();
-  }
-}
-
 async function runMigration(filePath, name) {
   const client = await pool.connect();
   try {
     console.log(`  Running: ${name}`);
     const sql = fs.readFileSync(filePath, "utf8");
+    await client.query("BEGIN");
     await client.query(sql);
-    await markApplied(name);
+    await client.query(
+      "INSERT INTO _migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING",
+      [name]
+    );
+    await client.query("COMMIT");
     console.log(`  ✓ ${name}`);
   } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
     console.error(`  ❌ Error in ${name}:`, err.message);
     throw err;
   } finally {

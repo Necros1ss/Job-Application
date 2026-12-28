@@ -9,6 +9,11 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
+if (process.env.NODE_ENV === "production") {
+  console.error("Refusing to seed demo users in production.");
+  process.exit(1);
+}
+
 const { Pool } = pg;
 
 const pool = new Pool({

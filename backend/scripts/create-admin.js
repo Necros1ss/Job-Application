@@ -59,6 +59,7 @@ async function createAdmin(email, password) {
   });
 
   const client = await pool.connect();
+  let inTransaction = false;
 
   try {
     // Check if user already exists
@@ -76,11 +77,13 @@ async function createAdmin(email, password) {
       } else {
         console.error(`ERROR: User '${email}' already exists with role '${user.role}'.`);
         console.error("Cannot convert existing users to admin. Please use a different email.");
-        process.exit(1);
+        process.exitCode = 1;
+        return;
       }
     }
 
     await client.query("BEGIN");
+    inTransaction = true;
 
     // Hash the password
     const passwordHash = await bcrypt.hash(password, 10);
@@ -96,6 +99,7 @@ async function createAdmin(email, password) {
     const adminUser = result.rows[0];
 
     await client.query("COMMIT");
+    inTransaction = false;
 
     console.log("=".repeat(50));
     console.log("Admin user created successfully!");
@@ -108,14 +112,16 @@ async function createAdmin(email, password) {
     console.log("You can now login at the app with these credentials.");
     console.log("");
   } catch (error) {
-    await client.query("ROLLBACK");
+    if (inTransaction) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
 
     if (error.code === "23505") {
       console.error(`ERROR: User '${email}' already exists.`);
     } else {
       console.error("ERROR: Failed to create admin user:", error.message);
     }
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
     client.release();
     await pool.end();
